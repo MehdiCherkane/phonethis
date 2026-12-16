@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PhoneThis</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="card">
+      <h1>PhoneThis</h1>
+      <ol class="instructions">
+        <li>On your phone: connect to the same Wi-Fi, open PhoneThis, turn on Ready to receive.</li>
+        <li>Copy the pairing code.</li>
+        <li>Paste it here and click Save &amp; test.</li>
+      </ol>
+      <label for="pairing-input">Pairing code</label>
+      <input id="pairing-input" type="text" autocomplete="off" spellcheck="false" placeholder="192.168.1.42:8765#…" />
+      <button id="save-button" type="button">Save &amp; test</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
