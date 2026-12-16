@@ -1,0 +1,31 @@
+package dev.phonethis.jobs
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class YtDlpOptionsTest {
+    private val workDir = File("/tmp/phonethis/job-7")
+    private val template = File(workDir, "%(title).120B [%(id)s].%(ext)s").path
+    private fun common() = listOf("--no-playlist", "--no-mtime", "--newline", "-o", template)
+
+    @Test fun mp3UsesBestAudioAndExtractsAtV0() {
+        val args = YtDlpOptions.build(DownloadRequest("https://x.test/a", OutputFormat.MP3, VideoQuality.BEST), workDir)
+        assertEquals(common() + listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0"), args)
+    }
+
+    @Test fun mp4BestPrefersMp4StreamsAndMergesIntoMp4() {
+        val args = YtDlpOptions.build(DownloadRequest("https://x.test/v", OutputFormat.MP4, VideoQuality.BEST), workDir)
+        assertEquals(common() + listOf("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4"), args)
+    }
+
+    @Test fun mp4CapsHeightFor1080And720() {
+        val args1080 = YtDlpOptions.build(DownloadRequest("https://x.test/v", OutputFormat.MP4, VideoQuality.P1080), workDir)
+        assertTrue(args1080.contains("bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[height<=1080]/best"))
+        val args720 = YtDlpOptions.build(DownloadRequest("https://x.test/v", OutputFormat.MP4, VideoQuality.P720), workDir)
+        assertTrue(args720.contains("bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best"))
+        assertFalse(args720.contains("1080"))
+    }
+}

@@ -1,0 +1,25 @@
+package dev.phonethis.jobs
+
+import java.io.File
+
+object YtDlpOptions {
+    private const val MP4_BEST = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+
+    fun build(request: DownloadRequest, workDir: File): List<String> {
+        val common = listOf(
+            "--no-playlist", "--no-mtime", "--newline",
+            "-o", File(workDir, "%(title).120B [%(id)s].%(ext)s").path,
+        )
+        return common + when {
+            request.format == OutputFormat.MP3 ->
+                listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0")
+            request.quality == VideoQuality.BEST ->
+                listOf("-f", MP4_BEST, "--merge-output-format", "mp4")
+            else ->
+                listOf("-f", mp4Capped(request.quality.wire), "--merge-output-format", "mp4")
+        }
+    }
+
+    private fun mp4Capped(h: String): String =
+        "bestvideo[height<=$h][ext=mp4]+bestaudio[ext=m4a]/best[height<=$h][ext=mp4]/best[height<=$h]/best"
+}
