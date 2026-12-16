@@ -1,0 +1,8 @@
+package dev.phonethis.jobs
+
+import java.io.File
+
+interface DownloadEngine {
+    suspend fun prepare()
+    suspend fun download(request: DownloadRequest, workDir: File, onProgress: (Int) -> Unit): File
+}
