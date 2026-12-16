@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -18,9 +19,17 @@ class DownloadCoordinatorTest {
         var gate: CompletableDeferred<Unit>? = null
         var failure: Exception? = null
         override suspend fun prepare() {}
-        override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (Int) -> Unit): File {
+        override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File {
             started += request.url
-            onProgress(40)
+            onProgress(
+                DownloadProgress(
+                    percent = 40,
+                    downloadedBytes = 400,
+                    totalBytes = 1000,
+                    speedBytesPerSec = 200,
+                    etaSeconds = 3,
+                ),
+            )
             gate?.await()
             failure?.let { throw it }
             val ext = if (request.format == OutputFormat.MP3) "mp3" else "mp4"
@@ -30,10 +39,10 @@ class DownloadCoordinatorTest {
 
     private class FakeSaver : FileSaver {
         val saved = mutableListOf<String>()
-        override suspend fun save(source: File, format: OutputFormat): String {
+        override suspend fun save(source: File, format: OutputFormat): SavedFile {
             assertTrue(source.exists())
             saved += source.name
-            return source.name
+            return SavedFile("content://phonethis/${source.name}", source.name)
         }
     }
 
@@ -54,8 +63,41 @@ class DownloadCoordinatorTest {
         assertEquals(listOf("out.mp3", "out.mp4"), saver.saved)
         assertEquals(listOf(JobStatus.DONE, JobStatus.DONE), store.jobs.value.map { it.status })
         assertEquals(listOf("out.mp3", "out.mp4"), store.jobs.value.map { it.fileName })
+        assertEquals(
+            listOf("content://phonethis/out.mp3", "content://phonethis/out.mp4"),
+            store.jobs.value.map { it.mediaUri },
+        )
         assertFalse(File(root, "job-1").exists())
         assertFalse(File(root, "job-2").exists())
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun progressFlowsIntoStoreWhileJobIsRunning() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val gate = CompletableDeferred<Unit>()
+        val engine = FakeEngine().apply { this.gate = gate }
+        val coordinator = DownloadCoordinator(store, engine, FakeSaver(), root, this)
+        assertTrue(coordinator.tryEnqueue(req("https://x.test/1")))
+        advanceUntilIdle()
+        val running = store.jobs.value.single()
+        assertEquals(JobStatus.RUNNING, running.status)
+        assertEquals(
+            DownloadProgress(
+                percent = 40,
+                downloadedBytes = 400,
+                totalBytes = 1000,
+                speedBytesPerSec = 200,
+                etaSeconds = 3,
+            ),
+            running.progress,
+        )
+        gate.complete(Unit)
+        advanceUntilIdle()
+        val done = store.jobs.value.single()
+        assertEquals(JobStatus.DONE, done.status)
+        assertNull(done.progress)
         coordinator.shutdown()
         root.deleteRecursively()
     }

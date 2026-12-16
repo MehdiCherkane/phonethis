@@ -11,7 +11,7 @@ import java.io.File
 import java.io.IOException
 
 class MediaStoreSaver(private val context: Context) : FileSaver {
-    override suspend fun save(source: File, format: OutputFormat): String = withContext(Dispatchers.IO) {
+    override suspend fun save(source: File, format: OutputFormat): SavedFile = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val collection = if (format == OutputFormat.MP3) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -35,6 +35,6 @@ class MediaStoreSaver(private val context: Context) : FileSaver {
             resolver.delete(uri, null, null)
             throw e
         }
-        source.name
+        SavedFile(uri.toString(), source.name)
     }
 }

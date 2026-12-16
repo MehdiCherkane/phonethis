@@ -29,16 +29,17 @@ class YtDlpEngine(private val context: Context) : DownloadEngine {
         }
     }
 
-    override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (Int) -> Unit): File {
+    override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File {
         val args = YtDlpOptions.build(request, workDir)
         val ytRequest = YoutubeDLRequest(request.url).apply { addCommands(args) }
         val processId = workDir.name
+        val tracker = ProgressTracker()
         val deferred = CompletableDeferred<Result<YoutubeDLResponse>>()
         coroutineScope {
             val worker = launch(Dispatchers.IO) {
                 val result = runCatching {
-                    YoutubeDL.getInstance().execute(ytRequest, processId) { progress, _, _ ->
-                        onProgress(progress.toInt().coerceIn(0, 100))
+                    YoutubeDL.getInstance().execute(ytRequest, processId) { _, _, line ->
+                        tracker.onLine(line)?.let(onProgress)
                     }
                 }
                 deferred.complete(result)

@@ -154,10 +154,10 @@ private fun JobRow(job: DownloadJob) {
                 JobStatus.QUEUED -> Text("Queued")
                 JobStatus.RUNNING -> {
                     LinearProgressIndicator(
-                        progress = { (job.progress ?: 0) / 100f },
+                        progress = { (job.progress?.percent ?: 0) / 100f },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text("${job.progress ?: 0}%")
+                    Text("${job.progress?.percent ?: 0}%")
                 }
                 JobStatus.DONE -> Text("Saved: ${job.fileName}")
                 JobStatus.FAILED -> Text("Failed: ${job.error}")

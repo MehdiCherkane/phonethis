@@ -28,8 +28,8 @@ class DownloadCoordinator(
                 dir.mkdirs()
                 store.markRunning(id)
                 val file = engine.download(job.request, dir) { store.setProgress(id, it) }
-                val name = saver.save(file, job.request.format)
-                store.markDone(id, name)
+                val saved = saver.save(file, job.request.format)
+                store.markDone(id, saved)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

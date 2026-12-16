@@ -32,11 +32,14 @@ data class DownloadProgress(
     val etaSeconds: Long? = null,
 )
 
+data class SavedFile(val uri: String, val name: String)
+
 data class DownloadJob(
     val id: Long,
     val request: DownloadRequest,
     val status: JobStatus,
-    val progress: Int? = null,
+    val progress: DownloadProgress? = null,
     val fileName: String? = null,
+    val mediaUri: String? = null,
     val error: String? = null,
 )

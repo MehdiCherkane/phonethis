@@ -19,24 +19,34 @@ class JobStore {
         job
     }
 
-    fun markRunning(id: Long) = update(id) { it.copy(status = JobStatus.RUNNING) }
+    fun markRunning(id: Long) = update(id) { it.copy(status = JobStatus.RUNNING, error = null) }
 
-    fun setProgress(id: Long, percent: Int) = update(id) { job ->
-        if (job.status != JobStatus.RUNNING) job else job.copy(progress = percent.coerceIn(0, 100))
+    fun setProgress(id: Long, progress: DownloadProgress) = update(id) { job ->
+        if (job.status != JobStatus.RUNNING) {
+            job
+        } else {
+            job.copy(progress = progress.copy(percent = progress.percent?.coerceIn(0, 100)))
+        }
     }
 
-    fun markDone(id: Long, fileName: String) = update(id) {
-        it.copy(status = JobStatus.DONE, progress = null, fileName = fileName, error = null)
+    fun markDone(id: Long, saved: SavedFile) = update(id) {
+        it.copy(
+            status = JobStatus.DONE,
+            progress = null,
+            fileName = saved.name,
+            mediaUri = saved.uri,
+            error = null,
+        )
     }
 
     fun markFailed(id: Long, message: String) = update(id) {
-        it.copy(status = JobStatus.FAILED, progress = null, error = message)
+        it.copy(status = JobStatus.FAILED, progress = null, mediaUri = null, error = message)
     }
 
     fun failActive(message: String) = synchronized(lock) {
         _jobs.value = _jobs.value.map { job ->
             if (job.status == JobStatus.QUEUED || job.status == JobStatus.RUNNING) {
-                job.copy(status = JobStatus.FAILED, progress = null, error = message)
+                job.copy(status = JobStatus.FAILED, progress = null, mediaUri = null, error = message)
             } else {
                 job
             }

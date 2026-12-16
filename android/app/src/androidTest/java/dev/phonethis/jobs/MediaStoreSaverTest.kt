@@ -32,10 +32,16 @@ class MediaStoreSaverTest {
         val mp4 = File(context.cacheDir, "s2p-$stamp.mp4").apply { writeBytes(byteArrayOf(4, 5, 6, 7)) }
         val savedUris = mutableListOf<Uri>()
         try {
-            val audioName = saver.save(mp3, OutputFormat.MP3)
-            val videoName = saver.save(mp4, OutputFormat.MP4)
-            savedUris += findRow(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), audioName, "Music/PhoneThis", "audio/mpeg")
-            savedUris += findRow(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), videoName, "Movies/PhoneThis", "video/mp4")
+            val audio = saver.save(mp3, OutputFormat.MP3)
+            val video = saver.save(mp4, OutputFormat.MP4)
+            assertEquals("s2p-$stamp.mp3", audio.name)
+            assertEquals("s2p-$stamp.mp4", video.name)
+            val audioRow = findRow(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), audio.name, "Music/PhoneThis", "audio/mpeg")
+            val videoRow = findRow(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), video.name, "Movies/PhoneThis", "video/mp4")
+            assertEquals(audioRow, Uri.parse(audio.uri))
+            assertEquals(videoRow, Uri.parse(video.uri))
+            savedUris += audioRow
+            savedUris += videoRow
         } finally {
             savedUris.forEach { context.contentResolver.delete(it, null, null) }
             mp3.delete()

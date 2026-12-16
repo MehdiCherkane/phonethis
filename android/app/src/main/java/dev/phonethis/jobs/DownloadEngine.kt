@@ -4,5 +4,5 @@ import java.io.File
 
 interface DownloadEngine {
     suspend fun prepare()
-    suspend fun download(request: DownloadRequest, workDir: File, onProgress: (Int) -> Unit): File
+    suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File
 }
