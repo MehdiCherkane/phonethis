@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -26,6 +28,7 @@ class MediaStoreSaver(private val context: Context) : FileSaver {
         try {
             val out = resolver.openOutputStream(uri) ?: throw IOException("Could not open MediaStore output")
             out.use { output -> source.inputStream().use { it.copyTo(output) } }
+            currentCoroutineContext().ensureActive()
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
         } catch (e: Exception) {
