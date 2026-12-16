@@ -3,11 +3,25 @@
   "name": "PhoneThis",
   "version": "0.1.0",
   "description": "Send a video link to your phone to download over Wi-Fi.",
-  "permissions": ["contextMenus", "storage", "notifications"],
-  "optional_host_permissions": ["http://*/*"],
-  "icons": { "128": "icons/icon128.png" },
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "notifications"
+  ],
+  "optional_host_permissions": [
+    "http://*/*"
+  ],
+  "icons": {
+    "128": "icons/icon128.png"
+  },
   "action": {
     "default_title": "PhoneThis settings",
-    "default_icon": { "128": "icons/icon128.png" }
+    "default_icon": {
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
   }
 }
