@@ -1,0 +1,45 @@
+export const MENU_JOBS = Object.freeze({
+  "phonethis-mp3": { format: "mp3", quality: "best", label: "Audio (MP3)" },
+  "phonethis-mp4-best": { format: "mp4", quality: "best", label: "Video (Best)" },
+  "phonethis-mp4-1080": { format: "mp4", quality: "1080", label: "Video (1080p)" },
+  "phonethis-mp4-720": { format: "mp4", quality: "720", label: "Video (720p)" },
+});
+
+export function jobFromMenuId(menuItemId) {
+  return MENU_JOBS[menuItemId] ?? null;
+}
+
+async function request(pairing, path, { method, body, fetchImpl = fetch, timeoutMs = 5000 }) {
+  const headers = { "X-Auth-Token": pairing.token };
+  const init = { method, headers, signal: AbortSignal.timeout(timeoutMs) };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  let response;
+  try {
+    response = await fetchImpl(`${pairing.baseUrl}${path}`, init);
+  } catch {
+    return { ok: false, error: "unreachable" };
+  }
+  if (response.status === 200) {
+    try {
+      const parsed = await response.json();
+      return parsed?.ok === true ? { ok: true } : { ok: false, error: "server_error" };
+    } catch {
+      return { ok: false, error: "server_error" };
+    }
+  }
+  if (response.status === 401) return { ok: false, error: "unauthorized" };
+  if (response.status === 400 || response.status === 413) return { ok: false, error: "invalid_request" };
+  if (response.status === 429) return { ok: false, error: "queue_full" };
+  return { ok: false, error: "server_error" };
+}
+
+export function sendJob(pairing, { url, format, quality }, options = {}) {
+  return request(pairing, "/enqueue", { ...options, method: "POST", body: { url, format, quality } });
+}
+
+export function pingPhone(pairing, options = {}) {
+  return request(pairing, "/ping", { ...options, method: "GET" });
+}
