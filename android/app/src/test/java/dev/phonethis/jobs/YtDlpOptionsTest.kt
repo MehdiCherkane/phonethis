@@ -9,7 +9,15 @@ import java.io.File
 class YtDlpOptionsTest {
     private val workDir = File("/tmp/phonethis/job-7")
     private val template = File(workDir, "%(title).120B [%(id)s].%(ext)s").path
-    private fun common() = listOf("--no-playlist", "--no-mtime", "--newline", "-o", template)
+    private val progressTemplate =
+        "download:PT_PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s"
+
+    private fun common() = listOf(
+        "--no-playlist", "--no-mtime", "--newline",
+        "--concurrent-fragments", "8",
+        "--progress-template", progressTemplate,
+        "-o", template,
+    )
 
     @Test fun mp3UsesBestAudioAndExtractsAtV0() {
         val args = YtDlpOptions.build(DownloadRequest("https://x.test/a", OutputFormat.MP3, VideoQuality.BEST), workDir)

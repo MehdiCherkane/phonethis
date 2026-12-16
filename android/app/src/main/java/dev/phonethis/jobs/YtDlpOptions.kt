@@ -8,6 +8,8 @@ object YtDlpOptions {
     fun build(request: DownloadRequest, workDir: File): List<String> {
         val common = listOf(
             "--no-playlist", "--no-mtime", "--newline",
+            "--concurrent-fragments", "8",
+            "--progress-template", "download:${ProgressTracker.TEMPLATE}",
             "-o", File(workDir, "%(title).120B [%(id)s].%(ext)s").path,
         )
         return common + when {

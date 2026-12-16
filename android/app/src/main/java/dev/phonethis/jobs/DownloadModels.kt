@@ -24,6 +24,14 @@ data class DownloadRequest(
 
 enum class JobStatus { QUEUED, RUNNING, DONE, FAILED }
 
+data class DownloadProgress(
+    val percent: Int? = null,
+    val downloadedBytes: Long? = null,
+    val totalBytes: Long? = null,
+    val speedBytesPerSec: Long? = null,
+    val etaSeconds: Long? = null,
+)
+
 data class DownloadJob(
     val id: Long,
     val request: DownloadRequest,
