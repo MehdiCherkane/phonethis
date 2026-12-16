@@ -63,24 +63,44 @@ While a download runs, the app shows progress, and finished files are saved to:
 
 Jobs are listed in memory for the current app process. There is no history database, retry, playlist support, or login/cookie support.
 
-## Pairing the extension (one-time)
+## Load and pair the extension (Brave or Chrome)
 
-1. Load the unpacked extension from `extension/` in Chrome/Brave (`chrome://extensions` or `brave://extensions`, enable Developer mode, **Load unpacked**). See the extension section below for details.
-2. Open the extension options, paste the pairing code copied from the phone, and click **Save & test**.
-3. Grant the extension access to the exact phone origin when prompted and confirm it shows connected.
+Brave is Chromium-based and runs Chrome MV3 extensions. Brave 1.99 (Chromium 157) was used for browser verification; Chrome works the same way.
 
-If the phone's IP changes (new Wi-Fi lease, reconnection), copy the new pairing code from the phone and paste it again.
+1. Open `brave://extensions` (or `chrome://extensions`) and enable **Developer mode**.
+2. Click **Load unpacked** and select the `extension/` folder in this repo.
+3. Click the **PhoneThis** toolbar icon; the options page opens in a tab.
+4. On the phone, turn on **Ready to receive**, tap **Copy**, and paste the code into the options page.
+5. Click **Save & test**. When the browser asks to allow access to `http://<phone-ip>:8765/*`, allow it.
+6. The status line should read: `Connected. Right-click a link on any page → Send to phone.`
 
-## Home screen and context menu
+The browser needs access to that exact origin only. If the phone's IP changes (new Wi-Fi lease, reconnection), copy the new pairing code from the phone, paste it, and **Save & test** again; the old origin permission is removed after the new one is granted.
 
-In Chrome/Brave, right-click a video link or page and choose **Send to phone**, then one of:
+Extension unit tests (Node 20+, run from `extension/`):
+
+```bash
+cd extension
+node --test
+```
+
+## Sending a link
+
+In Brave/Chrome, right-click a video link or page and choose **Send to phone**, then one of:
 
 - **Audio (MP3)**
 - **Video (Best)**
 - **Video (1080p)**
 - **Video (720p)**
 
-You get a browser notification with the result. The phone queues downloads one at a time (up to 20 queued/running jobs).
+The right-clicked link is used when it is an `http(s)` URL; otherwise the page URL is used. Media stream URLs (`blob:`/`srcUrl`) are never sent. The phone queues downloads one at a time (up to 20 queued/running jobs) and the browser shows a notification with the result:
+
+- Success: `Sent to phone: <label>`
+- Unreachable: `Phone not reachable. Check you're on the same Wi-Fi and 'Ready to receive' is on.`
+- Wrong token: `Wrong pairing code. Copy a fresh one from the phone app.`
+- Bad link: `That link doesn't look like something the phone can download.`
+- Queue full: `Phone queue is full. Try again when a download finishes.`
+- Server error: `Phone couldn't accept the request. Open the app to check it.`
+- Not paired: `Not paired yet. Click the PhoneThis icon and paste the code from your phone.` (also opens the options page)
 
 ## Debugging the phone receiver with curl
 
@@ -111,11 +131,14 @@ The full contract (valid pairs, limits, error codes) is in [docs/protocol.md](do
 
 - **Extension can't reach the phone (`unreachable`)**: make sure both devices are on the same Wi-Fi, not a guest network or one with client isolation; VPNs on either device can also block LAN traffic. Check the receiver switch is on and try the curl ping above.
 - **Phone IP changed**: open the PhoneThis app and copy the new pairing code into the extension options again.
+- **Wrong pairing code**: the options page shows `Wrong pairing code. Copy a fresh one from the phone app.` Re-copy the code from the phone's Ready state and click **Save & test**.
+- **Browser can't get access to the phone address**: if you click Block/Deny on the permission prompt, nothing is saved; click **Save & test** again and allow it. If the browser blocked it permanently for that origin, remove and re-add the extension's site access from the extension details page.
 - **Port 8765 already in use**: the app shows "Port 8765 is already in use. Close whatever is using it and try again." Stop the other app and turn the switch on again.
 - **No Wi-Fi**: the app shows "Connect to Wi-Fi, then turn on Ready to receive again." Connect to Wi-Fi and turn the switch on again.
 - **GitHub unreachable on start**: the app tries to update yt-dlp from GitHub each time the receiver starts. If GitHub is unreachable, it logs the failure and continues with the bundled version, so the receiver still starts. If engine initialization itself fails, the receiver stops and shows the error.
 - **A download fails**: the job row shows `Failed: <last yt-dlp error line>`. Sites change often; updating yt-dlp (by restarting the receiver with GitHub reachable) usually fixes extraction failures. Channel/playlist URLs are not supported.
 - **Phone screen off**: a partial wake lock is held while jobs are active, so downloads continue with the screen off.
+- **Browser says unreachable**: check the computer's firewall or VPN; a VPN or firewall can block access to local network addresses like `http://192.168.x.x:8765` even when both devices are on the same Wi-Fi. Also confirm the phone's receiver switch is still on (the phone IP may have changed).
 
 ## Limitations
 
@@ -133,4 +156,13 @@ The full contract (valid pairs, limits, error codes) is in [docs/protocol.md](do
 
 ## Verification status
 
-The JVM unit tests, the instrumented MediaStore saver test (emulator API 36), the LAN protocol over the receiver, and real MP3/MP4 downloads were verified on the Android emulator. Verification on a physical phone on the same Wi-Fi as the computer, and manual browser verification of the extension, still need to be done by the user.
+Verified:
+
+- JVM unit tests and the instrumented MediaStore saver test (emulator API 36).
+- Phone app on the Android emulator (API 36): receiver states, real HTTP protocol responses (via an on-device shell client because the emulator's Wi-Fi IP is NAT-isolated from the host), real MP3/MP4 downloads saved to `Music/PhoneThis` and `Movies/PhoneThis`, receiver-off and mid-download cancellation, screen-off download, Wi-Fi-off error, and a failed channel URL followed by a successful job.
+- Extension: all Node unit tests; extension loaded unpacked in Brave 1.99 headless (no manifest/service-worker errors); options page pairing, persistence, wrong-token error, permission pre-grant, and `GET /ping` against a local protocol server; background click handler (dispatched through the extension event) posting to that server with the right URL/format/quality, creating notifications, rejecting non-`http(s)` targets, falling back from a non-link to the page URL, and handling an unreachable phone.
+
+Still needs one manual pass by you:
+
+- Physical Android phone on the same home Wi-Fi as the computer, with the real `curl`/browser flow.
+- Interactive Brave/Chrome: clicking the actual right-click context menu items, accepting the permission prompt in the browser UI, and seeing OS notifications. Android emulator Wi-Fi (`10.0.2.16`) is not reachable from the host machine, so phone↔computer communication over the LAN is covered by unit tests plus on-device protocol checks, not by a host-to-phone request.
