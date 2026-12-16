@@ -1,0 +1,34 @@
+package dev.phonethis.jobs
+
+enum class OutputFormat { MP3, MP4 }
+
+enum class VideoQuality(val wire: String) {
+    BEST("best"),
+    P1080("1080"),
+    P720("720"),
+}
+
+data class DownloadRequest(
+    val url: String,
+    val format: OutputFormat,
+    val quality: VideoQuality,
+) {
+    val label: String
+        get() = when {
+            format == OutputFormat.MP3 -> "Audio (MP3)"
+            quality == VideoQuality.BEST -> "Video (Best)"
+            quality == VideoQuality.P1080 -> "Video (1080p)"
+            else -> "Video (720p)"
+        }
+}
+
+enum class JobStatus { QUEUED, RUNNING, DONE, FAILED }
+
+data class DownloadJob(
+    val id: Long,
+    val request: DownloadRequest,
+    val status: JobStatus,
+    val progress: Int? = null,
+    val fileName: String? = null,
+    val error: String? = null,
+)
