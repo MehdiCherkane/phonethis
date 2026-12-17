@@ -10,7 +10,8 @@ class YtDlpOptionsTest {
     private val workDir = File("/tmp/phonethis/job-7")
     private val template = File(workDir, "%(title).120B [%(id)s].%(ext)s").path
     private val progressTemplate =
-        "download:PT_PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s"
+        "download:PT_PROGRESS|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|" +
+            "%(progress.fragment_index)s|%(progress.fragment_count)s|%(progress.speed)s|%(progress.eta)s"
 
     private fun common() = listOf(
         "--no-playlist", "--no-mtime", "--newline",

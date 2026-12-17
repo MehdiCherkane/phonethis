@@ -62,7 +62,7 @@ The app has three bottom tabs:
 - **Audio** — MP3 jobs, saved to `Music/PhoneThis` and visible in music players.
 - **Settings** — save locations, app version, and a placeholder for future preferences.
 
-The receiver switch and pairing code stay available on both the Videos and Audio tabs. While a download runs, its card shows a live progress bar with percentage, downloaded/total size, download speed, and ETA (or an indeterminate bar while the total size is unknown). Fragmented downloads use up to 8 concurrent connections where the source supports it. Tap a finished card to open it in the phone's default media player; if no player is installed or the saved location is unavailable, a toast explains what happened.
+The receiver switch and pairing code stay available on both the Videos and Audio tabs. While a download runs, its card shows a live progress bar with percentage, downloaded/total size, download speed, and ETA (or an indeterminate bar while the link is being resolved). Fragmented HLS downloads report progress by completed fragments, so the bar follows the transfer instead of jumping to 100% on an early size estimate. Fragmented downloads use up to 8 concurrent connections where the source supports it. Tap a finished card to open it in the phone's default media player; if no player is installed or the saved location is unavailable, a toast explains what happened.
 
 Jobs are listed in memory for the current app process. There is no history database, retry, playlist support, or login/cookie support. Tapping a card opens the saved file; it does not add playback controls inside PhoneThis.
 
@@ -141,7 +141,7 @@ The full contract (valid pairs, limits, error codes) is in [docs/protocol.md](do
 - **GitHub unreachable on start**: the app tries to update yt-dlp from GitHub each time the receiver starts. If GitHub is unreachable, it logs the failure and continues with the bundled version, so the receiver still starts. If engine initialization itself fails, the receiver stops and shows the error.
 - **A download fails**: the card shows **Download failed** with the last yt-dlp error line underneath. Sites change often; updating yt-dlp (by restarting the receiver with GitHub reachable) usually fixes extraction failures. Channel/playlist URLs are not supported.
 - **Tapping a finished card does nothing or shows a toast**: install or enable a gallery/video or music player for that file type, or open the file from your Files app in `Movies/PhoneThis` / `Music/PhoneThis`. Files are removed only if you delete them yourself.
-- **Progress stays at 0% for a few seconds**: yt-dlp is still starting and resolving the link; the card switches from `Starting download…` to live progress once the download begins.
+- **Progress is indeterminate for a few seconds after sending a link**: yt-dlp is still resolving the link; the card switches from `Starting download…` to live progress once bytes start flowing. HLS downloads then advance as fragments complete.
 - **Phone screen off**: a partial wake lock is held while jobs are active, so downloads continue with the screen off.
 - **Browser says unreachable**: check the computer's firewall or VPN; a VPN or firewall can block access to local network addresses like `http://192.168.x.x:8765` even when both devices are on the same Wi-Fi. Also confirm the phone's receiver switch is still on (the phone IP may have changed).
 

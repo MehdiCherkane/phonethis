@@ -31,15 +31,16 @@ class ProgressTracker {
         parseNumber(parts[1])?.coerceAtLeast(0)?.let { currentDownloaded = it }
         (parseNumber(parts[2])?.takeIf { it > 0 }
             ?: parseNumber(parts[3])?.takeIf { it > 0 })?.let { currentTotal = it }
-        val speed = parseNumber(parts[4])?.takeIf { it > 0 }
-        val eta = parseNumber(parts[5])?.takeIf { it >= 0 }
+        val fragmentIndex = parseNumber(parts[4])?.coerceAtLeast(0)
+        val fragmentCount = parseNumber(parts[5])?.takeIf { it > 0 }
+        val speed = parseNumber(parts[6])?.takeIf { it > 0 }
+        val eta = parseNumber(parts[7])?.takeIf { it >= 0 }
 
         val overallDownloaded = currentDownloaded?.let { completedBytes + it }
         val overallTotal = currentTotal?.let { completedBytes + it }
-        if (overallDownloaded != null && overallTotal != null && overallTotal > 0) {
-            val computed = ((overallDownloaded.toDouble() / overallTotal) * 100.0).roundToInt().coerceIn(0, 100)
-            lastPercent = maxOf(lastPercent ?: 0, computed)
-        }
+        val computed = fragmentPercent(fragmentIndex, fragmentCount)
+            ?: bytePercent(overallDownloaded, overallTotal)
+        if (computed != null) lastPercent = computed
         return DownloadProgress(
             percent = lastPercent,
             downloadedBytes = overallDownloaded,
@@ -47,6 +48,20 @@ class ProgressTracker {
             speedBytesPerSec = speed,
             etaSeconds = eta,
         )
+    }
+
+    private fun fragmentPercent(fragmentIndex: Long?, fragmentCount: Long?): Int? {
+        if (fragmentIndex == null || fragmentCount == null) return null
+        val fraction = (fragmentIndex.toDouble() / fragmentCount).coerceIn(0.0, 1.0)
+        if (completedBytes == 0L) return (fraction * 100).roundToInt()
+        val streamTotal = currentTotal ?: return null
+        val overall = (completedBytes + fraction * streamTotal) / (completedBytes + streamTotal)
+        return (overall * 100).roundToInt().coerceIn(0, 100)
+    }
+
+    private fun bytePercent(downloaded: Long?, total: Long?): Int? {
+        if (downloaded == null || total == null || total <= 0) return null
+        return ((downloaded.toDouble() / total) * 100.0).roundToInt().coerceIn(0, 100)
     }
 
     private fun parseNumber(raw: String): Long? {
@@ -58,9 +73,10 @@ class ProgressTracker {
     companion object {
         const val PREFIX = "PT_PROGRESS|"
         const val TEMPLATE =
-            "${PREFIX}%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s"
+            "${PREFIX}%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|" +
+                "%(progress.fragment_index)s|%(progress.fragment_count)s|%(progress.speed)s|%(progress.eta)s"
 
-        private const val FIELD_COUNT = 6
+        private const val FIELD_COUNT = 8
         private const val DESTINATION_PREFIX = "[download] Destination:"
         private val LEGACY_PERCENT = Regex("""^\[download]\s+(\d+(?:\.\d+)?)%""")
     }

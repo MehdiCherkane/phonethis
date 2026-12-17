@@ -13,8 +13,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -155,25 +155,24 @@ fun HomeScreen() {
 
 @Composable
 private fun PhoneThisHeader(tab: AppTab) {
-    val gradient = if (isSystemInDarkTheme()) {
-        listOf(Color(0xFF6E2907), Color(0xFF8C3408))
-    } else {
-        listOf(Color(0xFFA83406), Color(0xFFC84909))
-    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clipToBounds()
-            .background(Brush.horizontalGradient(gradient)),
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF111318), Color(0xFF23262E)),
+                ),
+            ),
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             drawCircle(
-                color = Color.White.copy(alpha = 0.07f),
+                color = Color(0xFFFF5A1F).copy(alpha = 0.18f),
                 radius = size.height * 1.5f,
                 center = Offset(size.width - size.height * 0.1f, size.height * 0.35f),
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.05f),
+                color = Color(0xFFFF5A1F).copy(alpha = 0.10f),
                 radius = size.height * 0.75f,
                 center = Offset(size.width - size.height * 1.1f, size.height * 1.0f),
             )
@@ -186,20 +185,11 @@ private fun PhoneThisHeader(tab: AppTab) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_play),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+            Image(
+                painter = painterResource(R.drawable.ic_logo_mark),
+                contentDescription = null,
+                modifier = Modifier.size(44.dp),
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "PhoneThis",
@@ -209,7 +199,7 @@ private fun PhoneThisHeader(tab: AppTab) {
                 Text(
                     text = tab.subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White,
+                    color = Color(0xFFC3C7D1),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

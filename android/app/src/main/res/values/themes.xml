@@ -1,3 +1,5 @@
 <resources>
-    <style name="Theme.PhoneThis" parent="android:style/Theme.Material.Light.NoActionBar" />
+    <style name="Theme.PhoneThis" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
 </resources>
