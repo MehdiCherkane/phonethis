@@ -28,6 +28,11 @@ class FormattingTest {
         assertEquals("1h 2m left", Formatting.eta(3720))
     }
 
+    @Test fun percentLabelUsesEllipsisWhenUnknown() {
+        assertEquals("42%", Formatting.percentLabel(42))
+        assertEquals("…", Formatting.percentLabel(null))
+    }
+
     @Test fun buildsProgressDetailsLine() {
         assertEquals("", Formatting.progressDetails(null))
         val full = DownloadProgress(

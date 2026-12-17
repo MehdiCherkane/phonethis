@@ -27,6 +27,8 @@ object Formatting {
         }
     }
 
+    fun percentLabel(percent: Int?): String = percent?.let { "$it%" } ?: "…"
+
     fun progressDetails(progress: DownloadProgress?): String {
         if (progress == null) return ""
         val size = when {

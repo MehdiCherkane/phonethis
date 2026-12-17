@@ -604,7 +604,7 @@ private fun RunningJob(job: DownloadJob) {
                 )
             }
             Text(
-                text = "${progress?.percent ?: 0}%",
+                text = Formatting.percentLabel(progress?.percent),
                 style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.primary,
             )
