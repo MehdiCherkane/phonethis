@@ -53,15 +53,18 @@ cd android
 3. Allow notifications on Android 13+ (the receiver still starts if you deny).
 4. Wait until the card shows the pairing code:
    `<ipv4>:8765#<32 lowercase hex token>`
-5. Tap **Copy**, then paste the code into the PhoneThis extension options on your computer.
+5. Tap **Copy pairing code**, then paste the code into the PhoneThis extension options on your computer.
 6. Turn the switch off to stop the receiver. No new jobs are accepted while it is off.
 
-While a download runs, the app shows progress, and finished files are saved to:
+The app has three bottom tabs:
 
-- **MP3** → `Music/PhoneThis` (visible in music players)
-- **MP4** → `Movies/PhoneThis` (visible in gallery/player apps)
+- **Videos** — MP4 jobs, saved to `Movies/PhoneThis` and visible in gallery/player apps.
+- **Audio** — MP3 jobs, saved to `Music/PhoneThis` and visible in music players.
+- **Settings** — save locations, app version, and a placeholder for future preferences.
 
-Jobs are listed in memory for the current app process. There is no history database, retry, playlist support, or login/cookie support.
+The receiver switch and pairing code stay available on both the Videos and Audio tabs. While a download runs, its card shows a live progress bar with percentage, downloaded/total size, download speed, and ETA (or an indeterminate bar while the total size is unknown). Fragmented downloads use up to 8 concurrent connections where the source supports it. Tap a finished card to open it in the phone's default media player; if no player is installed or the saved location is unavailable, a toast explains what happened.
+
+Jobs are listed in memory for the current app process. There is no history database, retry, playlist support, or login/cookie support. Tapping a card opens the saved file; it does not add playback controls inside PhoneThis.
 
 ## Load and pair the extension (Brave or Chrome)
 
@@ -136,7 +139,9 @@ The full contract (valid pairs, limits, error codes) is in [docs/protocol.md](do
 - **Port 8765 already in use**: the app shows "Port 8765 is already in use. Close whatever is using it and try again." Stop the other app and turn the switch on again.
 - **No Wi-Fi**: the app shows "Connect to Wi-Fi, then turn on Ready to receive again." Connect to Wi-Fi and turn the switch on again.
 - **GitHub unreachable on start**: the app tries to update yt-dlp from GitHub each time the receiver starts. If GitHub is unreachable, it logs the failure and continues with the bundled version, so the receiver still starts. If engine initialization itself fails, the receiver stops and shows the error.
-- **A download fails**: the job row shows `Failed: <last yt-dlp error line>`. Sites change often; updating yt-dlp (by restarting the receiver with GitHub reachable) usually fixes extraction failures. Channel/playlist URLs are not supported.
+- **A download fails**: the card shows **Download failed** with the last yt-dlp error line underneath. Sites change often; updating yt-dlp (by restarting the receiver with GitHub reachable) usually fixes extraction failures. Channel/playlist URLs are not supported.
+- **Tapping a finished card does nothing or shows a toast**: install or enable a gallery/video or music player for that file type, or open the file from your Files app in `Movies/PhoneThis` / `Music/PhoneThis`. Files are removed only if you delete them yourself.
+- **Progress stays at 0% for a few seconds**: yt-dlp is still starting and resolving the link; the card switches from `Starting download…` to live progress once the download begins.
 - **Phone screen off**: a partial wake lock is held while jobs are active, so downloads continue with the screen off.
 - **Browser says unreachable**: check the computer's firewall or VPN; a VPN or firewall can block access to local network addresses like `http://192.168.x.x:8765` even when both devices are on the same Wi-Fi. Also confirm the phone's receiver switch is still on (the phone IP may have changed).
 
@@ -160,9 +165,11 @@ Verified:
 
 - JVM unit tests and the instrumented MediaStore saver test (emulator API 36).
 - Phone app on the Android emulator (API 36): receiver states, real HTTP protocol responses (via an on-device shell client because the emulator's Wi-Fi IP is NAT-isolated from the host), real MP3/MP4 downloads saved to `Music/PhoneThis` and `Movies/PhoneThis`, receiver-off and mid-download cancellation, screen-off download, Wi-Fi-off error, and a failed channel URL followed by a successful job.
+- UI polish pass (emulator API 36): live cards showed percentage, size, speed and ETA for both MP4 and MP3 jobs against a throttled local HTTP source; finished cards opened the Gallery movie player and Music audio preview; Videos/Audio/Settings tabs, receiver state across tab switches, and light/dark screenshots were checked.
 - Extension: all Node unit tests; extension loaded unpacked in Brave 1.99 headless (no manifest/service-worker errors); options page pairing, persistence, wrong-token error, permission pre-grant, and `GET /ping` against a local protocol server; background click handler (dispatched through the extension event) posting to that server with the right URL/format/quality, creating notifications, rejecting non-`http(s)` targets, falling back from a non-link to the page URL, and handling an unreachable phone.
 
 Still needs one manual pass by you:
 
 - Physical Android phone on the same home Wi-Fi as the computer, with the real `curl`/browser flow.
+- Real-phone check that tap-to-play opens your preferred player and that live speed/ETA look right on your Wi-Fi (the emulator check used a throttled local server and the emulator's built-in Gallery/Music handlers).
 - Interactive Brave/Chrome: clicking the actual right-click context menu items, accepting the permission prompt in the browser UI, and seeing OS notifications. Android emulator Wi-Fi (`10.0.2.16`) is not reachable from the host machine, so phone↔computer communication over the LAN is covered by unit tests plus on-device protocol checks, not by a host-to-phone request.
