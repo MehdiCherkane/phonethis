@@ -70,6 +70,37 @@ class RequestRouterTest {
         assertEquals(emptyList<DownloadRequest>(), accepted)
     }
 
+    @Test fun nonBooleanPlaylistFlagIsRejected() {
+        for (value in listOf("\"yes\"", "1", "null", "{}", "[]")) {
+            val body = """{"url":"https://example.com/v","format":"mp4","quality":"best","playlist":$value}"""
+            assertEquals("value=$value", HttpReply(400, """{"ok":false,"error":"invalid_request"}"""), post(body))
+        }
+        assertEquals(emptyList<DownloadRequest>(), accepted)
+    }
+
+    @Test fun playlistFlagIsParsedAndDefaultsFalse() {
+        assertEquals(
+            200,
+            post("""{"url":"https://www.youtube.com/playlist?list=PL1","format":"mp3","quality":"best","playlist":true}""").status,
+        )
+        assertEquals(
+            200,
+            post("""{"url":"https://example.com/v","format":"mp4","quality":"best","playlist":false}""").status,
+        )
+        assertEquals(
+            200,
+            post("""{"url":"https://example.com/v","format":"mp4","quality":"best"}""").status,
+        )
+        assertEquals(
+            listOf(
+                DownloadRequest("https://www.youtube.com/playlist?list=PL1", OutputFormat.MP3, VideoQuality.BEST, playlist = true),
+                DownloadRequest("https://example.com/v", OutputFormat.MP4, VideoQuality.BEST, playlist = false),
+                DownloadRequest("https://example.com/v", OutputFormat.MP4, VideoQuality.BEST, playlist = false),
+            ),
+            accepted,
+        )
+    }
+
     @Test fun fullQueueReturns429() {
         hasRoom = false
         assertEquals(HttpReply(429, """{"ok":false,"error":"queue_full"}"""), post("""{"url":"https://example.com/v","format":"mp4","quality":"best"}"""))

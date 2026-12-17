@@ -62,9 +62,11 @@ The app has three bottom tabs:
 - **Audio** — MP3 jobs, saved to `Music/PhoneThis` and visible in music players.
 - **Settings** — save locations, app version, and a placeholder for future preferences.
 
-The receiver switch and pairing code stay available on both the Videos and Audio tabs. While a download runs, its card shows a live progress bar with percentage, downloaded/total size, download speed, and ETA (or an indeterminate bar while the link is being resolved). Fragmented HLS downloads report progress by completed fragments, so the bar follows the transfer instead of jumping to 100% on an early size estimate. Fragmented downloads use up to 8 concurrent connections where the source supports it. Tap a finished card to open it in the phone's default media player; if no player is installed or the saved location is unavailable, a toast explains what happened.
+The receiver switch and pairing code stay available on both the Videos and Audio tabs. Downloaded MP3/MP4 files carry the video thumbnail as embedded cover art, and finished cards show the thumbnail next to the title. While a download runs, its card shows a live progress bar with percentage, downloaded/total size, download speed, and ETA (or an indeterminate bar while the link is being resolved). Fragmented HLS downloads report progress by completed fragments, so the bar follows the transfer instead of jumping to 100% on an early size estimate. Fragmented downloads use up to 8 concurrent connections where the source supports it. Tap a finished single-video card to open it in the phone's default media player; if no player is installed or the saved location is unavailable, a toast explains what happened.
 
-Jobs are listed in memory for the current app process. There is no history database, retry, playlist support, or login/cookie support. Tapping a card opens the saved file; it does not add playback controls inside PhoneThis.
+Full-playlist jobs appear as one card in the tab matching their format. The card shows the playlist title, `2 of 5 · Video (Best)`-style item progress, the current item title, and overall percentage. Each finished item is saved immediately to `Movies/PhoneThis` or `Music/PhoneThis` and its thumbnail updates the card. A failed item does not stop the remaining items; when the loop ends the card shows `N saved` (and `M failed` if any). If every item fails, the card shows **Download failed** with the last error.
+
+Jobs are listed in memory for the current app process. There is no history database, retry, or login/cookie support. Tapping a single-video card opens the saved file; it does not add playback controls inside PhoneThis, and finished playlist cards are not tappable.
 
 ## Load and pair the extension (Brave or Chrome)
 
@@ -94,8 +96,12 @@ In Brave/Chrome, right-click a video link or page and choose **Send to phone**, 
 - **Video (Best)**
 - **Video (1080p)**
 - **Video (720p)**
+- **Full playlist · Audio (MP3)**
+- **Full playlist · Video (Best)**
+- **Full playlist · Video (1080p)**
+- **Full playlist · Video (720p)**
 
-The right-clicked link is used when it is an `http(s)` URL; otherwise the page URL is used. Media stream URLs (`blob:`/`srcUrl`) are never sent. The phone queues downloads one at a time (up to 20 queued/running jobs) and the browser shows a notification with the result:
+The full-playlist items download every video in the playlist sequentially with the chosen format/quality; the normal items send only the single video. The right-clicked link is used when it is an `http(s)` URL; otherwise the page URL is used. Media stream URLs (`blob:`/`srcUrl`) are never sent. The phone queues downloads one at a time (up to 20 queued/running jobs) and the browser shows a notification with the result:
 
 - Success: `Sent to phone: <label>`
 - Unreachable: `Phone not reachable. Check you're on the same Wi-Fi and 'Ready to receive' is on.`
@@ -126,6 +132,10 @@ curl -s -X POST "http://$IP:8765/enqueue" -H "X-Auth-Token: $TOKEN" -H "Content-
 # Enqueue a 720p MP4 — expect {"ok":true}
 curl -s -X POST "http://$IP:8765/enqueue" -H "X-Auth-Token: $TOKEN" -H "Content-Type: application/json" \
   -d '{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ","format":"mp4","quality":"720"}'
+
+# Enqueue a full playlist as MP3 — expect {"ok":true}
+curl -s -X POST "http://$IP:8765/enqueue" -H "X-Auth-Token: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"url":"https://www.youtube.com/playlist?list=PL...","format":"mp3","quality":"best","playlist":true}'
 ```
 
 The full contract (valid pairs, limits, error codes) is in [docs/protocol.md](docs/protocol.md).
@@ -139,7 +149,7 @@ The full contract (valid pairs, limits, error codes) is in [docs/protocol.md](do
 - **Port 8765 already in use**: the app shows "Port 8765 is already in use. Close whatever is using it and try again." Stop the other app and turn the switch on again.
 - **No Wi-Fi**: the app shows "Connect to Wi-Fi, then turn on Ready to receive again." Connect to Wi-Fi and turn the switch on again.
 - **GitHub unreachable on start**: the app tries to update yt-dlp from GitHub each time the receiver starts. If GitHub is unreachable, it logs the failure and continues with the bundled version, so the receiver still starts. If engine initialization itself fails, the receiver stops and shows the error.
-- **A download fails**: the card shows **Download failed** with the last yt-dlp error line underneath. Sites change often; updating yt-dlp (by restarting the receiver with GitHub reachable) usually fixes extraction failures. Channel/playlist URLs are not supported.
+- **A download fails**: the card shows **Download failed** with the last yt-dlp error line underneath. Sites change often; updating yt-dlp (by restarting the receiver with GitHub reachable) usually fixes extraction failures. Channel URLs are not supported; use the **Full playlist** menu item for playlists.
 - **Tapping a finished card does nothing or shows a toast**: install or enable a gallery/video or music player for that file type, or open the file from your Files app in `Movies/PhoneThis` / `Music/PhoneThis`. Files are removed only if you delete them yourself.
 - **Progress is indeterminate for a few seconds after sending a link**: yt-dlp is still resolving the link; the card switches from `Starting download…` to live progress once bytes start flowing. HLS downloads then advance as fragments complete.
 - **Phone screen off**: a partial wake lock is held while jobs are active, so downloads continue with the screen off.
@@ -150,7 +160,9 @@ The full contract (valid pairs, limits, error codes) is in [docs/protocol.md](do
 - Same home Wi-Fi only; no cloud relay, remote access, or push.
 - Android 10+ only; no iOS app.
 - Plain HTTP on the LAN with a 128-bit token header — use only on a trusted home network.
-- No playlists, channels, live streams, cookies/login, age-restricted/private/members-only/paid/DRM content, subtitles, or arbitrary resolutions.
+- No channels, live streams, cookies/login, age-restricted/private/members-only/paid/DRM content, subtitles, or arbitrary resolutions.
+- Playlist downloads are sequential and all-or-nothing per item: there is no playlist picking UI, reordering, resume, or retry of failed items, and a playlist that fails entirely is not retried.
+- Card thumbnails are cached in the app cache directory and are not saved as separate image files; cleared app cache removes card thumbnails while downloads keep their embedded art.
 - No QR pairing, mDNS discovery, automatic re-pairing after IP changes, token rotation UI, or persistent history.
 - No retries.
 
@@ -166,10 +178,11 @@ Verified:
 - JVM unit tests and the instrumented MediaStore saver test (emulator API 36).
 - Phone app on the Android emulator (API 36): receiver states, real HTTP protocol responses (via an on-device shell client because the emulator's Wi-Fi IP is NAT-isolated from the host), real MP3/MP4 downloads saved to `Music/PhoneThis` and `Movies/PhoneThis`, receiver-off and mid-download cancellation, screen-off download, Wi-Fi-off error, and a failed channel URL followed by a successful job.
 - UI polish pass (emulator API 36): live cards showed percentage, size, speed and ETA for both MP4 and MP3 jobs against a throttled local HTTP source; finished cards opened the Gallery movie player and Music audio preview; Videos/Audio/Settings tabs, receiver state across tab switches, and light/dark screenshots were checked.
+- Thumbnails and playlists (emulator API 36): real single MP4 and a 3-item playlist saved to `Music/PhoneThis`; card thumbnails rendered from cache (format badge fallback when absent); downloaded MP4/MP3 files carried an embedded MJPEG `attached_pic` cover art stream (checked with `ffprobe`); playlist card showed `1 of 3 · Audio (MP3)`, current item title, overall percentage, then `3 saved` and `Saved to Music/PhoneThis` with the final item thumbnail; each item appeared in `Music/PhoneThis` as it finished; finished playlist cards are not clickable.
 - Extension: all Node unit tests; extension loaded unpacked in Brave 1.99 headless (no manifest/service-worker errors); options page pairing, persistence, wrong-token error, permission pre-grant, and `GET /ping` against a local protocol server; background click handler (dispatched through the extension event) posting to that server with the right URL/format/quality, creating notifications, rejecting non-`http(s)` targets, falling back from a non-link to the page URL, and handling an unreachable phone.
 
 Still needs one manual pass by you:
 
-- Physical Android phone on the same home Wi-Fi as the computer, with the real `curl`/browser flow.
-- Real-phone check that tap-to-play opens your preferred player and that live speed/ETA look right on your Wi-Fi (the emulator check used a throttled local server and the emulator's built-in Gallery/Music handlers).
-- Interactive Brave/Chrome: clicking the actual right-click context menu items, accepting the permission prompt in the browser UI, and seeing OS notifications. Android emulator Wi-Fi (`10.0.2.16`) is not reachable from the host machine, so phone↔computer communication over the LAN is covered by unit tests plus on-device protocol checks, not by a host-to-phone request.
+- Physical Android phone on the same home Wi-Fi as the computer, with the real `curl`/browser flow, including card thumbnails and a real full-playlist download.
+- Real-phone check that tap-to-play opens your preferred player and that live speed/ETA look right on your Wi-Fi (the emulator check used a local server and the emulator's built-in Gallery/Music handlers).
+- Interactive Brave/Chrome: clicking the actual right-click context menu items (including the four **Full playlist** items), accepting the permission prompt in the browser UI, and seeing OS notifications. Android emulator Wi-Fi (`10.0.2.16`) is not reachable from the host machine, so phone↔computer communication over the LAN is covered by unit tests plus on-device protocol checks, not by a host-to-phone request.

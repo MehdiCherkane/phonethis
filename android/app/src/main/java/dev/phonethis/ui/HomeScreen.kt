@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
@@ -59,6 +60,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -532,7 +535,7 @@ private fun DownloadCard(job: DownloadJob, onOpen: () -> Unit) {
     val elevation = CardDefaults.cardElevation(
         defaultElevation = if (job.status == JobStatus.RUNNING) 2.dp else 1.dp,
     )
-    if (job.status == JobStatus.DONE) {
+    if (job.status == JobStatus.DONE && !job.request.playlist) {
         Card(
             onClick = onOpen,
             modifier = Modifier.fillMaxWidth(),
@@ -561,7 +564,7 @@ private fun DownloadCard(job: DownloadJob, onOpen: () -> Unit) {
                     JobStatus.QUEUED -> QueuedJobRow(job)
                     JobStatus.RUNNING -> RunningJob(job)
                     JobStatus.FAILED -> FailedJobRow(job)
-                    JobStatus.DONE -> Unit
+                    JobStatus.DONE -> DoneJobRow(job)
                 }
             }
         }
@@ -571,24 +574,29 @@ private fun DownloadCard(job: DownloadJob, onOpen: () -> Unit) {
 @Composable
 private fun RunningJob(job: DownloadJob) {
     val progress = job.progress
+    val isPlaylist = job.request.playlist
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FormatBadge(job.request.format)
+            JobBadge(job)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = job.request.label,
+                    text = if (isPlaylist) job.title ?: "Full playlist" else job.request.label,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Downloading",
+                    text = if (isPlaylist) {
+                        "${job.itemIndex ?: 0} of ${job.itemCount ?: 0} · ${job.request.label}"
+                    } else {
+                        "Downloading"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -597,6 +605,15 @@ private fun RunningJob(job: DownloadJob) {
                 text = Formatting.percentLabel(progress?.percent),
                 style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (isPlaylist && !job.itemTitle.isNullOrBlank()) {
+            Text(
+                text = job.itemTitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         JobProgressBar(progress?.percent)
@@ -639,7 +656,7 @@ private fun QueuedJobRow(job: DownloadJob) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FormatBadge(job.request.format)
+        JobBadge(job)
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -651,7 +668,7 @@ private fun QueuedJobRow(job: DownloadJob) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "Waiting in queue",
+                text = if (job.request.playlist) "Full playlist · Waiting in queue" else "Waiting in queue",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -666,47 +683,67 @@ private fun QueuedJobRow(job: DownloadJob) {
 
 @Composable
 private fun DoneJobRow(job: DownloadJob) {
+    val isPlaylist = job.request.playlist
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FormatBadge(job.request.format)
+        JobBadge(job)
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = job.request.label,
+                text = if (isPlaylist) job.title ?: "Full playlist" else job.request.label,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = job.fileName ?: "Saved file",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "Tap to play",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            if (isPlaylist) {
+                val folder = if (job.request.format == OutputFormat.MP3) "Music/PhoneThis" else "Movies/PhoneThis"
+                Text(
+                    text = buildString {
+                        append("${job.savedCount} saved")
+                        if (job.failedCount > 0) append(" · ${job.failedCount} failed")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "Saved to $folder",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = job.fileName ?: "Saved file",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Tap to play",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_play),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(22.dp),
-            )
+        if (!isPlaylist) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_play),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }
@@ -717,13 +754,13 @@ private fun FailedJobRow(job: DownloadJob) {
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FormatBadge(job.request.format, isError = true)
+        JobBadge(job, isError = true)
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
-                text = job.request.label,
+                text = if (job.request.playlist) job.title ?: "Full playlist" else job.request.label,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -738,7 +775,33 @@ private fun FailedJobRow(job: DownloadJob) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (job.request.playlist && (job.savedCount > 0 || job.failedCount > 0)) {
+                Text(
+                    text = "${job.savedCount} saved · ${job.failedCount} failed",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun JobBadge(job: DownloadJob, isError: Boolean = false) {
+    val thumbnail = remember(job.thumbnailPath) {
+        job.thumbnailPath?.let { path -> BitmapFactory.decodeFile(path)?.asImageBitmap() }
+    }
+    if (thumbnail != null) {
+        Image(
+            bitmap = thumbnail,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp)),
+        )
+    } else {
+        FormatBadge(job.request.format, isError)
     }
 }
 

@@ -29,4 +29,38 @@ class OutputFilePickerTest {
             assertNull(OutputFilePicker.pick(dir))
         } finally { dir.deleteRecursively() }
     }
+
+    @Test fun pickIgnoresThumbnailImages() {
+        val dir = Files.createTempDirectory("picker").toFile()
+        try {
+            File(dir, "clip.mp4").writeBytes(ByteArray(50))
+            File(dir, "clip.jpg").writeBytes(ByteArray(500))
+            File(dir, "clip.webp").writeBytes(ByteArray(800))
+            File(dir, "clip.png").writeBytes(ByteArray(900))
+            assertEquals("clip.mp4", OutputFilePicker.pick(dir)?.name)
+            assertNull(OutputFilePicker.pick(File(dir, "no-media").apply { mkdirs() }))
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun pickThumbnailPicksLargestUsableImage() {
+        val dir = Files.createTempDirectory("picker").toFile()
+        try {
+            File(dir, "clip.mp4").writeBytes(ByteArray(50))
+            File(dir, "empty.jpg").writeBytes(ByteArray(0))
+            File(dir, "small.webp").writeBytes(ByteArray(10))
+            File(dir, "cover.jpg").writeBytes(ByteArray(40))
+            assertEquals("cover.jpg", OutputFilePicker.pickThumbnail(dir)?.name)
+            File(dir, "cover.jpg").delete()
+            assertEquals("small.webp", OutputFilePicker.pickThumbnail(dir)?.name)
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun pickThumbnailReturnsNullWithoutImage() {
+        val dir = Files.createTempDirectory("picker").toFile()
+        try {
+            assertNull(OutputFilePicker.pickThumbnail(dir))
+            File(dir, "clip.mp4").writeBytes(ByteArray(50))
+            assertNull(OutputFilePicker.pickThumbnail(dir))
+        } finally { dir.deleteRecursively() }
+    }
 }

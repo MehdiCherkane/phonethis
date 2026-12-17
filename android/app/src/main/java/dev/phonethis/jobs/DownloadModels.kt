@@ -12,6 +12,7 @@ data class DownloadRequest(
     val url: String,
     val format: OutputFormat,
     val quality: VideoQuality,
+    val playlist: Boolean = false,
 ) {
     val label: String
         get() = when {
@@ -34,6 +35,10 @@ data class DownloadProgress(
 
 data class SavedFile(val uri: String, val name: String)
 
+data class PlaylistEntry(val url: String, val title: String? = null)
+
+data class PlaylistListing(val title: String?, val entries: List<PlaylistEntry>)
+
 data class DownloadJob(
     val id: Long,
     val request: DownloadRequest,
@@ -42,4 +47,11 @@ data class DownloadJob(
     val fileName: String? = null,
     val mediaUri: String? = null,
     val error: String? = null,
+    val title: String? = null,
+    val thumbnailPath: String? = null,
+    val itemIndex: Int? = null,
+    val itemCount: Int? = null,
+    val itemTitle: String? = null,
+    val savedCount: Int = 0,
+    val failedCount: Int = 0,
 )

@@ -39,7 +39,7 @@ async function handleClick(info, tab) {
     chrome.runtime.openOptionsPage();
     return;
   }
-  const result = await sendJob(pairing, { url, format: job.format, quality: job.quality });
+  const result = await sendJob(pairing, { url, format: job.format, quality: job.quality, playlist: job.playlist });
   await notify(resultMessage(result, job.label));
 }
 

@@ -9,6 +9,14 @@ import java.net.URI
 
 data class HttpReply(val status: Int, val body: String)
 
+internal fun isHttpUrl(url: String): Boolean {
+    if (url.isEmpty() || url.length > 2048 || url.startsWith("-")) return false
+    if (url.any { it.isWhitespace() || it.isISOControl() }) return false
+    val uri = try { URI(url) } catch (_: Exception) { return false }
+    if (uri.scheme != "http" && uri.scheme != "https") return false
+    return !uri.host.isNullOrBlank()
+}
+
 class RequestRouter(
     private val token: String,
     private val enqueue: (DownloadRequest) -> Boolean,
@@ -37,7 +45,12 @@ class RequestRouter(
         val url = json.opt("url") as? String ?: return null
         val formatWire = json.opt("format") as? String ?: return null
         val qualityWire = json.opt("quality") as? String ?: return null
-        if (!validUrl(url)) return null
+        if (!isHttpUrl(url)) return null
+        val playlist = if (json.has("playlist")) {
+            json.opt("playlist") as? Boolean ?: return null
+        } else {
+            false
+        }
         val format = when (formatWire) {
             "mp3" -> OutputFormat.MP3
             "mp4" -> OutputFormat.MP4
@@ -45,15 +58,7 @@ class RequestRouter(
         }
         val quality = VideoQuality.entries.firstOrNull { it.wire == qualityWire } ?: return null
         if (format == OutputFormat.MP3 && quality != VideoQuality.BEST) return null
-        return DownloadRequest(url, format, quality)
-    }
-
-    private fun validUrl(url: String): Boolean {
-        if (url.isEmpty() || url.length > 2048 || url.startsWith("-")) return false
-        if (url.any { it.isWhitespace() || it.isISOControl() }) return false
-        val uri = try { URI(url) } catch (_: Exception) { return false }
-        if (uri.scheme != "http" && uri.scheme != "https") return false
-        return !uri.host.isNullOrBlank()
+        return DownloadRequest(url, format, quality, playlist)
     }
 
     private fun ok() = HttpReply(200, """{"ok":true}""")

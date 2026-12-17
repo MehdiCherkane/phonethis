@@ -24,6 +24,12 @@ Returns `200 {"ok":true}` when the token is valid. Used by "Save & test" in the 
 {"url":"https://www.youtube.com/watch?v=abc123","format":"mp4","quality":"1080"}
 ```
 
+Optional field: `"playlist": true` (boolean, default `false`). A non-boolean value is rejected with `400 invalid_request`. When `true`, the phone resolves the URL as a playlist and downloads each entry sequentially with the chosen format/quality, saving each finished item. When omitted or `false`, only the single video is downloaded (`--no-playlist`).
+
+```json
+{"url":"https://www.youtube.com/playlist?list=PL...","format":"mp3","quality":"best","playlist":true}
+```
+
 Valid `(format, quality)` pairs:
 
 - `("mp3", "best")` — MP3 audio extracted at V0
@@ -37,7 +43,7 @@ Accepted response: `200 {"ok":true}`. This means the job is queued on the phone,
 
 | Status | `error` | When |
 |---|---|---|
-| `400` | `invalid_request` | Malformed JSON, missing/wrong-typed fields, invalid format/quality pair, URL not `http(s)`, URL longer than 2048 chars, URL containing whitespace/control chars, missing/invalid `Content-Length`, unreadable body |
+| `400` | `invalid_request` | Malformed JSON, missing/wrong-typed fields, non-boolean `playlist`, invalid format/quality pair, URL not `http(s)`, URL longer than 2048 chars, URL containing whitespace/control chars, missing/invalid `Content-Length`, unreadable body |
 | `413` | `invalid_request` | Declared or actual body larger than 8192 bytes |
 | `401` | `unauthorized` | Missing or wrong token |
 | `404` | `not_found` | Unknown path |

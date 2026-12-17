@@ -3,6 +3,10 @@ export const MENU_JOBS = Object.freeze({
   "phonethis-mp4-best": { format: "mp4", quality: "best", label: "Video (Best)" },
   "phonethis-mp4-1080": { format: "mp4", quality: "1080", label: "Video (1080p)" },
   "phonethis-mp4-720": { format: "mp4", quality: "720", label: "Video (720p)" },
+  "phonethis-mp3-playlist": { format: "mp3", quality: "best", playlist: true, label: "Full playlist · Audio (MP3)" },
+  "phonethis-mp4-best-playlist": { format: "mp4", quality: "best", playlist: true, label: "Full playlist · Video (Best)" },
+  "phonethis-mp4-1080-playlist": { format: "mp4", quality: "1080", playlist: true, label: "Full playlist · Video (1080p)" },
+  "phonethis-mp4-720-playlist": { format: "mp4", quality: "720", playlist: true, label: "Full playlist · Video (720p)" },
 });
 
 export function jobFromMenuId(menuItemId) {
@@ -36,8 +40,9 @@ async function request(pairing, path, { method, body, fetchImpl = fetch, timeout
   return { ok: false, error: "server_error" };
 }
 
-export function sendJob(pairing, { url, format, quality }, options = {}) {
-  return request(pairing, "/enqueue", { ...options, method: "POST", body: { url, format, quality } });
+export function sendJob(pairing, { url, format, quality, playlist = false }, options = {}) {
+  const body = playlist ? { url, format, quality, playlist: true } : { url, format, quality };
+  return request(pairing, "/enqueue", { ...options, method: "POST", body });
 }
 
 export function pingPhone(pairing, options = {}) {

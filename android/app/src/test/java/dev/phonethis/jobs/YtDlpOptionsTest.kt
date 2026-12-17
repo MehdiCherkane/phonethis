@@ -17,6 +17,7 @@ class YtDlpOptionsTest {
         "--no-playlist", "--no-mtime", "--newline",
         "--concurrent-fragments", "8",
         "--progress-template", progressTemplate,
+        "--write-thumbnail", "--convert-thumbnails", "jpg", "--embed-thumbnail",
         "-o", template,
     )
 
@@ -36,5 +37,16 @@ class YtDlpOptionsTest {
         val args720 = YtDlpOptions.build(DownloadRequest("https://x.test/v", OutputFormat.MP4, VideoQuality.P720), workDir)
         assertTrue(args720.contains("bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best"))
         assertFalse(args720.contains("1080"))
+    }
+
+    @Test fun resolvePlaylistArgsUseFlatJsonEncodedTitleAndEntries() {
+        assertEquals(
+            listOf(
+                "--flat-playlist", "--no-warnings",
+                "--print", "playlist:PT_LIST|%(title)j|%(playlist_count)s",
+                "--print", "PT_ENTRY|%(url)j|%(webpage_url)j|%(title)j",
+            ),
+            YtDlpOptions.resolvePlaylistArgs(),
+        )
     }
 }

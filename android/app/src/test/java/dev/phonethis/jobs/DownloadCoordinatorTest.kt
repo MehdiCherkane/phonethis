@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,12 +17,29 @@ import java.nio.file.Files
 class DownloadCoordinatorTest {
     private class FakeEngine : DownloadEngine {
         val started = mutableListOf<String>()
+        val resolved = mutableListOf<String>()
+        val requests = mutableListOf<DownloadRequest>()
+        var playlist: PlaylistListing? = null
+        var resolveFailure: Exception? = null
         var gate: CompletableDeferred<Unit>? = null
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
         var failure: Exception? = null
+        val itemFailures = mutableMapOf<String, Exception>()
+        val itemProgress = mutableMapOf<String, List<DownloadProgress>>()
+        var writeThumbnail = true
+
         override suspend fun prepare() {}
+
+        override suspend fun resolvePlaylist(url: String): PlaylistListing {
+            resolved += url
+            resolveFailure?.let { throw it }
+            return playlist ?: throw IllegalStateException("ERROR: empty playlist")
+        }
+
         override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File {
             started += request.url
-            onProgress(
+            requests += request
+            val progress = itemProgress[request.url] ?: listOf(
                 DownloadProgress(
                     percent = 40,
                     downloadedBytes = 400,
@@ -30,8 +48,12 @@ class DownloadCoordinatorTest {
                     etaSeconds = 3,
                 ),
             )
+            progress.forEach(onProgress)
+            gates[request.url]?.await()
             gate?.await()
+            itemFailures[request.url]?.let { throw it }
             failure?.let { throw it }
+            if (writeThumbnail) File(workDir, "thumb.jpg").apply { writeBytes(byteArrayOf(9, 8, 7)) }
             val ext = if (request.format == OutputFormat.MP3) "mp3" else "mp4"
             return File(workDir, "out.$ext").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         }
@@ -98,6 +120,164 @@ class DownloadCoordinatorTest {
         val done = store.jobs.value.single()
         assertEquals(JobStatus.DONE, done.status)
         assertNull(done.progress)
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun singleJobCopiesThumbnailIntoCacheAndStoresPath() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val coordinator = DownloadCoordinator(store, FakeEngine(), FakeSaver(), root, this)
+        assertTrue(coordinator.tryEnqueue(req("https://x.test/1")))
+        advanceUntilIdle()
+        val job = store.jobs.value.single()
+        val expected = File(File(root, "thumbnails"), "job-1.jpg").absolutePath
+        assertEquals(expected, job.thumbnailPath)
+        assertArrayEquals(byteArrayOf(9, 8, 7), File(expected).readBytes())
+        assertFalse(File(root, "job-1").exists())
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun playlistDownloadsEachEntrySavesIncrementallyAndReportsOverallProgress() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine().apply {
+            playlist = PlaylistListing(
+                "My Playlist",
+                listOf(PlaylistEntry("https://x.test/1", "One"), PlaylistEntry("https://x.test/2", "Two")),
+            )
+            gates["https://x.test/1"] = CompletableDeferred()
+            gates["https://x.test/2"] = CompletableDeferred()
+        }
+        val saver = FakeSaver()
+        val coordinator = DownloadCoordinator(store, engine, saver, root, this)
+        assertTrue(coordinator.tryEnqueue(req("https://x.test/list", OutputFormat.MP3).copy(playlist = true)))
+        advanceUntilIdle()
+
+        var job = store.jobs.value.single()
+        assertEquals(listOf("https://x.test/list"), engine.resolved)
+        assertEquals(listOf("https://x.test/1"), engine.started)
+        assertEquals(JobStatus.RUNNING, job.status)
+        assertEquals("My Playlist", job.title)
+        assertEquals(2, job.itemCount)
+        assertEquals(1, job.itemIndex)
+        assertEquals("One", job.itemTitle)
+        assertEquals(20, job.progress?.percent)
+        assertEquals(0, job.savedCount)
+        assertNull(job.thumbnailPath)
+        assertTrue(saver.saved.isEmpty())
+
+        engine.gates.getValue("https://x.test/1").complete(Unit)
+        advanceUntilIdle()
+        job = store.jobs.value.single()
+        val firstThumb = job.thumbnailPath
+        assertEquals(File(File(root, "thumbnails"), "job-1-item-1.jpg").absolutePath, firstThumb)
+        assertTrue(File(firstThumb!!).exists())
+        assertEquals(1, job.savedCount)
+        assertEquals(2, job.itemIndex)
+        assertEquals("Two", job.itemTitle)
+        assertEquals(70, job.progress?.percent)
+        assertEquals(listOf("out.mp3"), saver.saved)
+        assertEquals(listOf("https://x.test/1", "https://x.test/2"), engine.started)
+
+        engine.gates.getValue("https://x.test/2").complete(Unit)
+        advanceUntilIdle()
+        job = store.jobs.value.single()
+        assertEquals(JobStatus.DONE, job.status)
+        assertEquals(2, job.savedCount)
+        assertEquals(0, job.failedCount)
+        assertEquals(2, saver.saved.size)
+        assertNull(job.progress)
+        assertNull(job.itemTitle)
+        assertNull(job.mediaUri)
+        assertNull(job.error)
+        val secondThumb = job.thumbnailPath
+        assertEquals(File(File(root, "thumbnails"), "job-1-item-2.jpg").absolutePath, secondThumb)
+        assertTrue(File(secondThumb!!).exists())
+        assertFalse(File(firstThumb).exists())
+        assertFalse(File(root, "job-1").exists())
+        assertEquals(listOf(OutputFormat.MP3, OutputFormat.MP3), engine.requests.map { it.format })
+        assertTrue(engine.requests.none { it.playlist })
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun playlistContinuesAfterFailedItemAndReportsSavedAndFailedCounts() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine().apply {
+            playlist = PlaylistListing(
+                "Mixed",
+                listOf(
+                    PlaylistEntry("https://x.test/1", "One"),
+                    PlaylistEntry("https://x.test/2", "Two"),
+                    PlaylistEntry("https://x.test/3", "Three"),
+                ),
+            )
+            itemFailures["https://x.test/2"] = IllegalStateException("first line\nERROR: video unavailable")
+        }
+        val saver = FakeSaver()
+        val coordinator = DownloadCoordinator(store, engine, saver, root, this)
+        assertTrue(coordinator.tryEnqueue(req("https://x.test/list").copy(playlist = true)))
+        advanceUntilIdle()
+        val job = store.jobs.value.single()
+        assertEquals(JobStatus.DONE, job.status)
+        assertEquals(2, job.savedCount)
+        assertEquals(1, job.failedCount)
+        assertNull(job.error)
+        assertEquals(2, saver.saved.size)
+        assertEquals(listOf("https://x.test/1", "https://x.test/2", "https://x.test/3"), engine.started)
+        assertEquals(File(File(root, "thumbnails"), "job-1-item-3.jpg").absolutePath, job.thumbnailPath)
+        assertTrue(File(job.thumbnailPath!!).exists())
+        assertFalse(File(File(root, "thumbnails"), "job-1-item-1.jpg").exists())
+        assertFalse(File(root, "job-1").exists())
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun playlistFailsWithLastErrorWhenNoItemSucceeds() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine().apply {
+            playlist = PlaylistListing(
+                "Bad",
+                listOf(PlaylistEntry("https://x.test/1", "One"), PlaylistEntry("https://x.test/2", "Two")),
+            )
+            itemFailures["https://x.test/1"] = IllegalStateException("ERROR: one")
+            itemFailures["https://x.test/2"] = IllegalStateException("first\nERROR: two")
+        }
+        val saver = FakeSaver()
+        val coordinator = DownloadCoordinator(store, engine, saver, root, this)
+        assertTrue(coordinator.tryEnqueue(req("https://x.test/list").copy(playlist = true)))
+        advanceUntilIdle()
+        val job = store.jobs.value.single()
+        assertEquals(JobStatus.FAILED, job.status)
+        assertEquals("ERROR: two", job.error)
+        assertEquals(0, job.savedCount)
+        assertEquals(2, job.failedCount)
+        assertTrue(saver.saved.isEmpty())
+        assertEquals(listOf("https://x.test/1", "https://x.test/2"), engine.started)
+        assertNull(job.thumbnailPath)
+        assertFalse(File(root, "job-1").exists())
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun playlistResolveFailureMarksJobFailedWithoutDownloading() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine().apply { resolveFailure = IllegalStateException("ERROR: playlist unavailable") }
+        val coordinator = DownloadCoordinator(store, engine, FakeSaver(), root, this)
+        assertTrue(coordinator.tryEnqueue(req("https://x.test/list").copy(playlist = true)))
+        advanceUntilIdle()
+        val job = store.jobs.value.single()
+        assertEquals(JobStatus.FAILED, job.status)
+        assertEquals("ERROR: playlist unavailable", job.error)
+        assertNull(job.title)
+        assertNull(job.itemCount)
+        assertTrue(engine.started.isEmpty())
+        assertFalse(File(root, "job-1").exists())
         coordinator.shutdown()
         root.deleteRecursively()
     }

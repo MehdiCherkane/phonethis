@@ -62,4 +62,103 @@ class JobStoreTest {
         assertEquals("Receiver stopped", store.jobs.value[2].error)
         assertNull(store.jobs.value[1].progress)
     }
+
+    @Test fun markDoneStoresThumbnailPath() {
+        val store = JobStore()
+        val a = store.enqueue(req, 20)!!
+        store.markRunning(a.id)
+        store.markDone(a.id, SavedFile("content://phonethis/a", "a.mp4"), "/cache/job-1.jpg")
+        val done = store.jobs.value.single()
+        assertEquals("/cache/job-1.jpg", done.thumbnailPath)
+        assertEquals(1, done.savedCount)
+    }
+
+    @Test fun playlistLifecycleTracksItemsThumbnailsAndSummary() {
+        val store = JobStore()
+        val playlistReq = req.copy(playlist = true)
+        val job = store.enqueue(playlistReq, 20)!!
+        store.markRunning(job.id)
+        store.startPlaylist(job.id, "My Playlist", 3)
+        var current = store.jobs.value.single()
+        assertEquals("My Playlist", current.title)
+        assertEquals(3, current.itemCount)
+        assertNull(current.itemIndex)
+        assertNull(current.itemTitle)
+
+        store.startPlaylistItem(job.id, 1, "One")
+        store.setProgress(job.id, DownloadProgress(percent = 13))
+        store.playlistItemSaved(job.id, "/cache/job-1-item-1.jpg")
+        current = store.jobs.value.single()
+        assertEquals(1, current.itemIndex)
+        assertEquals("One", current.itemTitle)
+        assertEquals(13, current.progress?.percent)
+        assertEquals(1, current.savedCount)
+        assertEquals("/cache/job-1-item-1.jpg", current.thumbnailPath)
+
+        store.startPlaylistItem(job.id, 2, "Two")
+        store.playlistItemFailed(job.id)
+        current = store.jobs.value.single()
+        assertEquals(2, current.itemIndex)
+        assertEquals(1, current.failedCount)
+        assertEquals("/cache/job-1-item-1.jpg", current.thumbnailPath)
+
+        store.startPlaylistItem(job.id, 3, "Three")
+        store.playlistItemSaved(job.id, null)
+        current = store.jobs.value.single()
+        assertEquals(2, current.savedCount)
+        assertEquals("/cache/job-1-item-1.jpg", current.thumbnailPath)
+
+        store.finishPlaylist(job.id, "ERROR: ignored because some saved")
+        current = store.jobs.value.single()
+        assertEquals(JobStatus.DONE, current.status)
+        assertEquals(2, current.savedCount)
+        assertEquals(1, current.failedCount)
+        assertNull(current.progress)
+        assertNull(current.itemTitle)
+        assertNull(current.error)
+        assertNull(current.mediaUri)
+        assertNull(current.fileName)
+    }
+
+    @Test fun finishPlaylistFailsWhenNothingWasSaved() {
+        val store = JobStore()
+        val job = store.enqueue(req.copy(playlist = true), 20)!!
+        store.markRunning(job.id)
+        store.startPlaylist(job.id, "Bad List", 2)
+        store.startPlaylistItem(job.id, 1, "One")
+        store.playlistItemFailed(job.id)
+        store.startPlaylistItem(job.id, 2, "Two")
+        store.playlistItemFailed(job.id)
+        store.finishPlaylist(job.id, "ERROR: nope")
+        var failed = store.jobs.value.single()
+        assertEquals(JobStatus.FAILED, failed.status)
+        assertEquals("ERROR: nope", failed.error)
+        assertEquals(0, failed.savedCount)
+        assertEquals(2, failed.failedCount)
+        assertNull(failed.progress)
+
+        val second = store.enqueue(req.copy(playlist = true), 20)!!
+        store.markRunning(second.id)
+        store.startPlaylist(second.id, null, 1)
+        store.finishPlaylist(second.id, null)
+        failed = store.jobs.value.last()
+        assertEquals(JobStatus.FAILED, failed.status)
+        assertEquals("No items downloaded", failed.error)
+    }
+
+    @Test fun playlistUpdatesIgnoredWhenNotRunning() {
+        val store = JobStore()
+        val job = store.enqueue(req.copy(playlist = true), 20)!!
+        store.startPlaylist(job.id, "Ignored", 2)
+        store.startPlaylistItem(job.id, 1, "One")
+        store.playlistItemSaved(job.id, "/cache/no.jpg")
+        store.playlistItemFailed(job.id)
+        store.finishPlaylist(job.id, "ERROR: ignored")
+        val queued = store.jobs.value.single()
+        assertEquals(JobStatus.QUEUED, queued.status)
+        assertNull(queued.title)
+        assertEquals(0, queued.savedCount)
+        assertEquals(0, queued.failedCount)
+        assertNull(queued.thumbnailPath)
+    }
 }
