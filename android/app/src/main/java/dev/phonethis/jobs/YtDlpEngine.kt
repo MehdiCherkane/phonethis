@@ -44,14 +44,12 @@ class YtDlpEngine(private val context: Context) : DownloadEngine {
     }
 
     override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File {
-        val args = YtDlpOptions.build(request, workDir)
-        val ytRequest = YoutubeDLRequest(request.url).apply { addCommands(args) }
-        val tracker = ProgressTracker()
-        runYtDlp(ytRequest, workDir.name) { line ->
-            tracker.onLine(line)?.let(onProgress)
-        }
-        return OutputFilePicker.pick(workDir)
-            ?: throw IllegalStateException("yt-dlp produced no output file")
+        val runner = YtDlpJobRunner(
+            run = { args, processId, onLine ->
+                runYtDlp(YoutubeDLRequest(request.url).apply { addCommands(args) }, processId, onLine)
+            },
+        )
+        return runner.download(request, workDir, onProgress)
     }
 
     private suspend fun runYtDlp(request: YoutubeDLRequest, processId: String, onLine: (String) -> Unit) {

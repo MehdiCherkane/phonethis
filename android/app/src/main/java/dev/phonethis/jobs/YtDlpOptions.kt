@@ -5,10 +5,11 @@ import java.io.File
 object YtDlpOptions {
     private const val MP4_BEST = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
 
-    fun build(request: DownloadRequest, workDir: File): List<String> {
+    fun build(request: DownloadRequest, workDir: File, jsFreeYoutube: Boolean = true): List<String> {
         val common = listOf(
             "--no-playlist", "--no-mtime", "--newline",
             "--concurrent-fragments", "8",
+        ) + (if (jsFreeYoutube) listOf("--extractor-args", "youtube:player_client=visionos") else emptyList()) + listOf(
             "--progress-template", "download:${ProgressTracker.TEMPLATE}",
             "--write-thumbnail", "--convert-thumbnails", "jpg", "--embed-thumbnail",
             "-o", File(workDir, "%(title).120B [%(id)s].%(ext)s").path,

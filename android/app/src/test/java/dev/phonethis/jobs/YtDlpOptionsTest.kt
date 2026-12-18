@@ -16,6 +16,7 @@ class YtDlpOptionsTest {
     private fun common() = listOf(
         "--no-playlist", "--no-mtime", "--newline",
         "--concurrent-fragments", "8",
+        "--extractor-args", "youtube:player_client=visionos",
         "--progress-template", progressTemplate,
         "--write-thumbnail", "--convert-thumbnails", "jpg", "--embed-thumbnail",
         "-o", template,
@@ -24,6 +25,16 @@ class YtDlpOptionsTest {
     @Test fun mp3UsesBestAudioAndExtractsAtV0() {
         val args = YtDlpOptions.build(DownloadRequest("https://x.test/a", OutputFormat.MP3, VideoQuality.BEST), workDir)
         assertEquals(common() + listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0"), args)
+    }
+
+    @Test fun fallbackOmitsJsFreeClientArg() {
+        val args = YtDlpOptions.build(
+            DownloadRequest("https://x.test/a", OutputFormat.MP3, VideoQuality.BEST),
+            workDir,
+            jsFreeYoutube = false,
+        )
+        assertEquals(common().filterNot { it == "--extractor-args" || it == "youtube:player_client=visionos" } +
+            listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0"), args)
     }
 
     @Test fun mp4BestPrefersMp4StreamsAndMergesIntoMp4() {
