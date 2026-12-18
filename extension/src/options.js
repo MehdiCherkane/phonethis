@@ -3,6 +3,7 @@ import { pingPhone } from "./lib/client.js";
 import { ERROR_TEXT, pingMessage } from "./lib/messages.js";
 
 const STORAGE_KEY = "pairing";
+const form = document.getElementById("pairing-form");
 const input = document.getElementById("pairing-input");
 const button = document.getElementById("save-button");
 const status = document.getElementById("status");
@@ -31,24 +32,31 @@ async function saveAndTest() {
     setStatus("That pairing code doesn't look right. Copy it again from the phone app.", "error");
     return;
   }
-  setStatus("Allowing access to your phone…", "idle");
-  const granted = await chrome.permissions.request({ origins: [pairing.originPattern] });
-  if (!granted) {
-    setStatus("Chrome blocked access to your phone's address. Allow it and try again.", "error");
-    return;
+  button.disabled = true;
+  try {
+    setStatus("Allowing access to your phone…", "idle");
+    const granted = await chrome.permissions.request({ origins: [pairing.originPattern] });
+    if (!granted) {
+      setStatus("Chrome blocked access to your phone's address. Allow it and try again.", "error");
+      return;
+    }
+    const previous = parsePairing((await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY]);
+    if (previous && previous.originPattern !== pairing.originPattern) {
+      await chrome.permissions.remove({ origins: [previous.originPattern] });
+    }
+    await chrome.storage.local.set({ [STORAGE_KEY]: formatPairing(pairing) });
+    input.value = formatPairing(pairing);
+    setStatus("Checking phone…", "idle");
+    const result = await pingPhone(pairing);
+    setStatus(pingMessage(result), result.ok ? "ok" : "error");
+  } finally {
+    button.disabled = false;
   }
-  const previous = parsePairing((await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY]);
-  if (previous && previous.originPattern !== pairing.originPattern) {
-    await chrome.permissions.remove({ origins: [previous.originPattern] });
-  }
-  await chrome.storage.local.set({ [STORAGE_KEY]: formatPairing(pairing) });
-  input.value = formatPairing(pairing);
-  setStatus("Checking phone…", "idle");
-  const result = await pingPhone(pairing);
-  setStatus(pingMessage(result), result.ok ? "ok" : "error");
 }
 
-button.addEventListener("click", () => {
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (button.disabled) return;
   void saveAndTest().catch((error) => {
     console.error(error);
     setStatus(ERROR_TEXT.server_error, "error");

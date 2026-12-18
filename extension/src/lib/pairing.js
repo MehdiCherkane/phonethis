@@ -5,7 +5,7 @@ export function parsePairing(text) {
   const match = PAIRING_RE.exec(text.trim());
   if (!match) return null;
   const [, host, portText, tokenText] = match;
-  if (host.split(".").some((octet) => Number(octet) > 255)) return null;
+  if (host.split(".").some((octet) => Number(octet) > 255 || (octet.length > 1 && octet.startsWith("0")))) return null;
   const port = Number(portText);
   if (port < 1 || port > 65535) return null;
   const token = tokenText.toLowerCase();

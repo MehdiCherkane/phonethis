@@ -61,6 +61,11 @@ button:hover {
   background: #1d4ed8;
 }
 
+button:disabled {
+  background: #93c5fd;
+  cursor: default;
+}
+
 #status {
   min-height: 1.4em;
   margin: 16px 0 0;
