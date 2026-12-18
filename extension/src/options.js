@@ -34,7 +34,7 @@ async function saveAndTest() {
   }
   button.disabled = true;
   try {
-    setStatus("Allowing access to your phone…", "idle");
+    setStatus("Allowing access to your phone…", "busy");
     const granted = await chrome.permissions.request({ origins: [pairing.originPattern] });
     if (!granted) {
       setStatus("Chrome blocked access to your phone's address. Allow it and try again.", "error");
@@ -46,7 +46,7 @@ async function saveAndTest() {
     }
     await chrome.storage.local.set({ [STORAGE_KEY]: formatPairing(pairing) });
     input.value = formatPairing(pairing);
-    setStatus("Checking phone…", "idle");
+    setStatus("Checking phone…", "busy");
     const result = await pingPhone(pairing);
     setStatus(pingMessage(result), result.ok ? "ok" : "error");
   } finally {
