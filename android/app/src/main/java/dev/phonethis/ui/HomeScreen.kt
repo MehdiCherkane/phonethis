@@ -618,7 +618,7 @@ private fun RunningJob(job: DownloadJob) {
         }
         JobProgressBar(progress?.percent)
         Text(
-            text = Formatting.progressDetails(progress).ifEmpty { "Starting download…" },
+            text = Formatting.runningDetail(progress, job.stage),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

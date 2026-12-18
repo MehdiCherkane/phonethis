@@ -60,7 +60,13 @@ class DownloadCoordinator(
     }
 
     private suspend fun downloadSingle(job: DownloadJob, dir: File) {
-        val file = engine.download(job.request, dir) { store.setProgress(job.id, it) }
+        val file = engine.download(
+            request = job.request,
+            workDir = dir,
+            onProgress = { store.setProgress(job.id, it) },
+            onStage = { store.setStage(job.id, it) },
+        )
+        store.setStage(job.id, DownloadStage.SAVING)
         val saved = saver.save(file, job.request.format)
         val thumbnail = copyThumbnail(job.id, null, OutputFilePicker.pickThumbnail(dir))
         store.markDone(job.id, saved, thumbnail)
@@ -79,9 +85,15 @@ class DownloadCoordinator(
             val itemDir = File(dir, "item-$index").apply { mkdirs() }
             try {
                 val itemRequest = job.request.copy(url = entry.url, playlist = false)
-                val file = engine.download(itemRequest, itemDir) { progress ->
-                    store.setProgress(job.id, progress.copy(percent = playlistPercent(index, total, progress.percent)))
-                }
+                val file = engine.download(
+                    request = itemRequest,
+                    workDir = itemDir,
+                    onProgress = { progress ->
+                        store.setProgress(job.id, progress.copy(percent = playlistPercent(index, total, progress.percent)))
+                    },
+                    onStage = { store.setStage(job.id, it) },
+                )
+                store.setStage(job.id, DownloadStage.SAVING)
                 val saved = saver.save(file, job.request.format)
                 val previous = store.jobs.value.firstOrNull { it.id == job.id }?.thumbnailPath
                 val thumbnail = copyThumbnail(job.id, index, OutputFilePicker.pickThumbnail(itemDir))

@@ -43,13 +43,18 @@ class YtDlpEngine(private val context: Context) : DownloadEngine {
         return listing ?: throw IllegalStateException(lastLine ?: "Could not read playlist")
     }
 
-    override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File {
+    override suspend fun download(
+        request: DownloadRequest,
+        workDir: File,
+        onProgress: (DownloadProgress) -> Unit,
+        onStage: (DownloadStage) -> Unit,
+    ): File {
         val runner = YtDlpJobRunner(
             run = { args, processId, onLine ->
                 runYtDlp(YoutubeDLRequest(request.url).apply { addCommands(args) }, processId, onLine)
             },
         )
-        return runner.download(request, workDir, onProgress)
+        return runner.download(request, workDir, onProgress, onStage)
     }
 
     private suspend fun runYtDlp(request: YoutubeDLRequest, processId: String, onLine: (String) -> Unit) {

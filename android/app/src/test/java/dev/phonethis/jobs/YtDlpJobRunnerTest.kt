@@ -94,7 +94,7 @@ class YtDlpJobRunnerTest {
             )
 
             try {
-                runner.download(mp3Request, workDir) {}
+                runner.download(mp3Request, workDir, onProgress = {})
                 fail("expected failure")
             } catch (e: IllegalStateException) {
                 assertSame(failure, e)
@@ -118,7 +118,7 @@ class YtDlpJobRunnerTest {
             )
 
             try {
-                runner.download(mp3Request, workDir) {}
+                runner.download(mp3Request, workDir, onProgress = {})
                 fail("expected cancellation")
             } catch (e: CancellationException) {
                 assertEquals("stopped", e.message)
@@ -143,12 +143,67 @@ class YtDlpJobRunnerTest {
             )
 
             try {
-                runner.download(mp3Request, workDir) {}
+                runner.download(mp3Request, workDir, onProgress = {})
                 fail("expected fallback failure")
             } catch (e: IllegalStateException) {
                 assertEquals("ERROR: fallback failed", e.message)
             }
             assertEquals(2, calls)
+        } finally {
+            workDir.deleteRecursively()
+        }
+    }
+
+    @Test fun emitsStageOnlyWhenMappedStageChanges() = runTest {
+        val workDir = Files.createTempDirectory("runner").toFile()
+        try {
+            val stages = mutableListOf<DownloadStage>()
+            val progress = mutableListOf<DownloadProgress>()
+            val output = File(workDir, "out.mp3")
+            val runner = YtDlpJobRunner(
+                run = { _, _, onLine ->
+                    onLine("[youtube] Extracting URL: https://youtu.be/a")
+                    onLine("[youtube] Extracting URL: https://youtu.be/a")
+                    onLine("[download] Destination: /tmp/a.webm")
+                    onLine("PT_PROGRESS|400|1000|NA|NA|NA|200|3")
+                    onLine("[ExtractAudio] Destination: /tmp/a.mp3")
+                },
+                pickOutput = { output },
+            )
+
+            val result = runner.download(mp3Request, workDir, progress::add, stages::add)
+
+            assertSame(output, result)
+            assertEquals(
+                listOf(DownloadStage.RESOLVING, DownloadStage.DOWNLOADING, DownloadStage.CONVERTING),
+                stages,
+            )
+            assertEquals(listOf(expectedProgress), progress)
+        } finally {
+            workDir.deleteRecursively()
+        }
+    }
+
+    @Test fun fallbackResetsStageDedupeAndReEmitsStage() = runTest {
+        val workDir = Files.createTempDirectory("runner").toFile()
+        try {
+            val stages = mutableListOf<DownloadStage>()
+            var calls = 0
+            val output = File(workDir, "out.mp3")
+            val runner = YtDlpJobRunner(
+                run = { _, _, onLine ->
+                    calls++
+                    onLine("[youtube] Extracting URL: https://youtu.be/a")
+                    if (calls == 1) throw IllegalStateException("ERROR: unsupported")
+                },
+                pickOutput = { output },
+            )
+
+            val result = runner.download(mp3Request, workDir, {}, stages::add)
+
+            assertSame(output, result)
+            assertEquals(2, calls)
+            assertEquals(listOf(DownloadStage.RESOLVING, DownloadStage.RESOLVING), stages)
         } finally {
             workDir.deleteRecursively()
         }

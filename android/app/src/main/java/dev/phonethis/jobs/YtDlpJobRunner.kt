@@ -8,13 +8,25 @@ internal class YtDlpJobRunner(
     private val pickOutput: (File) -> File? = OutputFilePicker::pick,
     private val clearWorkDir: (File) -> Unit = ::clearDirectory,
 ) {
-    suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File {
+    suspend fun download(
+        request: DownloadRequest,
+        workDir: File,
+        onProgress: (DownloadProgress) -> Unit,
+        onStage: (DownloadStage) -> Unit = {},
+    ): File {
         var sawProgress = false
 
         suspend fun attempt(jsFreeYoutube: Boolean): File {
             sawProgress = false
             val tracker = ProgressTracker()
+            var lastStage: DownloadStage? = null
             run(YtDlpOptions.build(request, workDir, jsFreeYoutube), workDir.name) { line ->
+                DownloadStage.fromLine(line)?.let { stage ->
+                    if (stage != lastStage) {
+                        lastStage = stage
+                        onStage(stage)
+                    }
+                }
                 tracker.onLine(line)?.let { progress ->
                     sawProgress = true
                     onProgress(progress)

@@ -44,6 +44,7 @@ data class DownloadJob(
     val request: DownloadRequest,
     val status: JobStatus,
     val progress: DownloadProgress? = null,
+    val stage: DownloadStage? = null,
     val fileName: String? = null,
     val mediaUri: String? = null,
     val error: String? = null,
