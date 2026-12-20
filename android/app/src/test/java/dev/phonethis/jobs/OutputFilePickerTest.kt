@@ -7,6 +7,18 @@ import java.io.File
 import java.nio.file.Files
 
 class OutputFilePickerTest {
+    @Test fun skipsNonMediaLinksAndMisleadingFilenames() {
+        val dir = Files.createTempDirectory("picker").toFile()
+        try {
+            val other = File(dir, "recording.mp4.apk").apply { writeBytes(ByteArray(256)) }
+            File(dir, "title\u202E.mp4").writeBytes(ByteArray(128))
+            Files.createSymbolicLink(File(dir, "shortcut.mp4").toPath(), other.toPath())
+            Files.createSymbolicLink(File(dir, "shortcut.jpg").toPath(), other.toPath())
+            assertNull(OutputFilePicker.pick(dir))
+            assertNull(OutputFilePicker.pickThumbnail(dir))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun picksLargestRealFileAndIgnoresYtDlpLeftovers() {
         val dir = Files.createTempDirectory("picker").toFile()
         try {
@@ -24,6 +36,7 @@ class OutputFilePickerTest {
         try {
             assertNull(OutputFilePicker.pick(dir))
             File(dir, "a.mp3.part").writeBytes(ByteArray(5))
+            File(dir, "a.mp3.part-Frag12").writeBytes(ByteArray(5))
             File(dir, "b.ytdl").writeBytes(ByteArray(5))
             File(dir, "empty.mp3").writeBytes(ByteArray(0))
             assertNull(OutputFilePicker.pick(dir))

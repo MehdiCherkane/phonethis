@@ -45,5 +45,10 @@ object Formatting {
         ).joinToString(" · ")
     }
 
+    fun runningDetail(progress: DownloadProgress?, stage: DownloadStage?): String {
+        if (stage != null && stage != DownloadStage.DOWNLOADING) return stage.label
+        return progressDetails(progress).ifEmpty { stage?.label ?: "Starting download…" }
+    }
+
     private fun unit(value: Double, suffix: String): String = String.format(Locale.US, "%.1f %s", value, suffix)
 }

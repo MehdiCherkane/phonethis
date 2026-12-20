@@ -24,6 +24,8 @@ import dev.phonethis.jobs.JobStatus
 import dev.phonethis.jobs.MediaStoreSaver
 import dev.phonethis.jobs.YtDlpEngine
 import dev.phonethis.net.LanServer
+import dev.phonethis.net.PairedDevices
+import dev.phonethis.net.RelayReceiver
 import dev.phonethis.net.RequestRouter
 import dev.phonethis.net.WifiAddress
 import kotlinx.coroutines.CancellationException
@@ -34,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.BindException
 
@@ -41,7 +44,6 @@ class ReceiverService : Service() {
     private val graph: AppGraph get() = (application as PhoneThisApp).graph
     private var started = false
     private var server: LanServer? = null
-    private var coordinator: DownloadCoordinator? = null
     private var serviceScope: CoroutineScope? = null
     private var wakeLockJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -69,24 +71,57 @@ class ReceiverService : Service() {
         startWakeLockObserver(scope)
         scope.launch {
             try {
-                val ip = WifiAddress.currentIpv4(this@ReceiverService)
-                    ?: throw StartupException("Connect to Wi-Fi, then turn on Ready to receive again.")
-                val engine = YtDlpEngine(applicationContext)
+                val relayCode = graph.relayCode.value
+                val ip = if (relayCode.isEmpty()) {
+                    WifiAddress.currentIpv4(this@ReceiverService)
+                        ?: throw StartupException("Connect to Wi-Fi or scan a pairing QR code in Settings.")
+                } else null
+                val engine = YtDlpEngine(applicationContext) { graph.lastStartup.value = it }
                 engine.prepare()
+                scope.launch { engine.keepWarm() }
+                val workRoot = File(cacheDir, "downloads")
+                // Job IDs restart with the process. Discard abandoned partials before reusing them.
+                if (graph.jobStore.jobs.value.isEmpty()) {
+                    withContext(Dispatchers.IO) { workRoot.deleteRecursively() }
+                }
                 val downloadCoordinator = DownloadCoordinator(
                     graph.jobStore,
                     engine,
                     MediaStoreSaver(applicationContext),
-                    File(cacheDir, "downloads"),
+                    workRoot,
                     scope,
                 )
-                coordinator = downloadCoordinator
-                val router = RequestRouter(graph.token, enqueue = { downloadCoordinator.tryEnqueue(it) })
-                val lanServer = LanServer(ip, PairingCode.PORT, router)
-                lanServer.start()
-                server = lanServer
-                graph.receiverState.value = ReceiverState.Ready(ip, PairingCode.PORT)
-                notify("Ready to receive · $ip:${PairingCode.PORT}")
+                graph.downloads = downloadCoordinator
+                val devices = graph.pairedDevices.takeIf { relayCode == PairedDevices.SECURE }
+                val token = when {
+                    ip != null -> graph.lanKey
+                    devices != null -> devices.receiver ?: throw StartupException("Pair a computer in Settings.")
+                    else -> relayCode.substringAfter('#')
+                }
+                val router = RequestRouter(token, enqueue = downloadCoordinator::tryEnqueue)
+                if (ip != null) {
+                    val lanServer = LanServer(ip, PairingCode.PORT, token, router)
+                    lanServer.start()
+                    server = lanServer
+                    graph.receiverState.value = ReceiverState.Ready(PairingCode.format(ip, token = token), "On")
+                    notify("Ready to receive · $ip:${PairingCode.PORT}")
+                } else {
+                    val relay = RelayReceiver(
+                        token, router,
+                        lastAccepted = { graph.lastRelayJob },
+                        rememberAccepted = { graph.lastRelayJob = it },
+                        pairedDevices = devices,
+                        visible = graph.visible,
+                    )
+                    relay.run { status, retry ->
+                        val state = ReceiverState.Ready(relayCode, status, retry)
+                        val previous = graph.receiverState.value
+                        if (previous != state) {
+                            graph.receiverState.value = state
+                            if (previous !is ReceiverState.Ready || previous.status != status) notify(status)
+                        }
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -99,8 +134,8 @@ class ReceiverService : Service() {
     override fun onDestroy() {
         server?.stop()
         server = null
-        coordinator?.shutdown()
-        coordinator = null
+        graph.downloads?.shutdown()
+        graph.downloads = null
         wakeLockJob?.cancel()
         wakeLockJob = null
         wakeLock?.let { if (it.isHeld) it.release() }

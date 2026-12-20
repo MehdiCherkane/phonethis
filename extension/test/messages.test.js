@@ -21,3 +21,9 @@ test("ping messages reuse error copy", () => {
   assert.equal(pingMessage({ ok: false, error: "unreachable" }), ERROR_TEXT.unreachable);
   assert.equal(pingMessage({ ok: false, error: "unauthorized" }), ERROR_TEXT.unauthorized);
 });
+
+test("remote messages distinguish a queued link from phone delivery", () => {
+  assert.match(resultMessage({ ok: true }, "Audio", true), /Queued for phone/);
+  assert.match(pingMessage({ ok: true }, true), /Relay connected/);
+  assert.match(pingMessage({ error: "unreachable" }, true), /internet/);
+});

@@ -26,6 +26,7 @@ class DownloadCoordinatorTest {
         var failure: Exception? = null
         val itemFailures = mutableMapOf<String, Exception>()
         val itemProgress = mutableMapOf<String, List<DownloadProgress>>()
+        var stages: List<DownloadStage> = emptyList()
         var writeThumbnail = true
 
         override suspend fun prepare() {}
@@ -36,7 +37,12 @@ class DownloadCoordinatorTest {
             return playlist ?: throw IllegalStateException("ERROR: empty playlist")
         }
 
-        override suspend fun download(request: DownloadRequest, workDir: File, onProgress: (DownloadProgress) -> Unit): File {
+        override suspend fun download(
+            request: DownloadRequest,
+            workDir: File,
+            onProgress: (DownloadProgress) -> Unit,
+            onStage: (DownloadStage) -> Unit,
+        ): File {
             started += request.url
             requests += request
             val progress = itemProgress[request.url] ?: listOf(
@@ -49,6 +55,7 @@ class DownloadCoordinatorTest {
                 ),
             )
             progress.forEach(onProgress)
+            stages.forEach(onStage)
             gates[request.url]?.await()
             gate?.await()
             itemFailures[request.url]?.let { throw it }
@@ -59,10 +66,11 @@ class DownloadCoordinatorTest {
         }
     }
 
-    private class FakeSaver : FileSaver {
+    private class FakeSaver(private val onSave: () -> Unit = {}) : FileSaver {
         val saved = mutableListOf<String>()
         override suspend fun save(source: File, format: OutputFormat): SavedFile {
             assertTrue(source.exists())
+            onSave()
             saved += source.name
             return SavedFile("content://phonethis/${source.name}", source.name)
         }
@@ -120,6 +128,123 @@ class DownloadCoordinatorTest {
         val done = store.jobs.value.single()
         assertEquals(JobStatus.DONE, done.status)
         assertNull(done.progress)
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun pauseKeepsPartialFileAndFreesTheWorkerForTheNextJob() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val first = "https://x.test/1"
+        val second = "https://x.test/2"
+        val engine = FakeEngine().apply { gates[first] = CompletableDeferred() }
+        val saver = FakeSaver()
+        val coordinator = DownloadCoordinator(store, engine, saver, root, this)
+        coordinator.tryEnqueue(req(first))
+        coordinator.tryEnqueue(req(second))
+        advanceUntilIdle()
+        val partial = File(root, "job-1/file.mp4.part").apply { writeText("partial") }
+        assertTrue(coordinator.pause(1))
+        advanceUntilIdle()
+        assertEquals(listOf(JobStatus.PAUSED, JobStatus.DONE), store.jobs.value.map { it.status })
+        assertEquals(40, store.jobs.value.first().progress?.percent)
+        assertEquals("partial", partial.readText())
+        engine.gates.clear()
+        assertTrue(coordinator.requeue(1))
+        assertFalse(coordinator.requeue(1))
+        advanceUntilIdle()
+        assertEquals(listOf(first, second, first), engine.started)
+        assertEquals(2, saver.saved.size)
+        assertFalse(partial.exists())
+        assertFalse(coordinator.requeue(1))
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun queuedPauseAndFailedRetryRespectCapacityAndRunOnlyOnce() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine().apply { failure = IllegalStateException("offline") }
+        val coordinator = DownloadCoordinator(store, engine, FakeSaver(), root, this, maxActive = 1)
+        coordinator.tryEnqueue(req("https://x.test/1"))
+        advanceUntilIdle()
+        assertTrue(store.jobs.value.single().canRetry)
+        engine.failure = null
+        coordinator.tryEnqueue(req("https://x.test/2"))
+        assertTrue(coordinator.pause(2))
+        advanceUntilIdle()
+        assertFalse(coordinator.requeue(1))
+        assertEquals(1, engine.started.size)
+        assertTrue(coordinator.requeue(2))
+        advanceUntilIdle()
+        assertTrue(coordinator.requeue(1))
+        assertFalse(coordinator.requeue(1))
+        advanceUntilIdle()
+        assertTrue(store.jobs.value.all { it.status == JobStatus.DONE && it.error == null })
+        assertEquals(3, engine.started.size)
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun playlistResumesAtInterruptedItemAndRetriesOnlyFailures() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val one = "https://x.test/1"
+        val two = "https://x.test/2"
+        val three = "https://x.test/3"
+        val engine = FakeEngine().apply {
+            playlist = PlaylistListing("List", listOf(one, two, three).map { PlaylistEntry(it) })
+            itemFailures[two] = IllegalStateException("temporary")
+            gates[three] = CompletableDeferred()
+        }
+        val saver = FakeSaver()
+        val coordinator = DownloadCoordinator(store, engine, saver, root, this)
+        coordinator.tryEnqueue(req("https://x.test/list").copy(playlist = true))
+        advanceUntilIdle()
+        val partial = File(root, "job-1/item-3/file.part").apply { writeText("fragment") }
+        assertTrue(coordinator.pause(1))
+        assertTrue(coordinator.requeue(1))
+        advanceUntilIdle()
+        assertTrue(partial.exists())
+        engine.gates.getValue(three).complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, saver.saved.size)
+        assertEquals(1, store.jobs.value.single().failedCount)
+        assertTrue(store.jobs.value.single().canRetry)
+        engine.itemFailures.clear()
+        assertTrue(coordinator.requeue(1))
+        advanceUntilIdle()
+        assertEquals(1, engine.resolved.size)
+        assertEquals(listOf(one, two, three, three, two), engine.started)
+        assertEquals(3, saver.saved.size)
+        assertEquals(3, store.jobs.value.single().savedCount)
+        assertFalse(store.jobs.value.single().canRetry)
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun stageFlowsWhileRunningAndSavingThenClearsOnDone() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val gate = CompletableDeferred<Unit>()
+        val engine = FakeEngine().apply {
+            this.gate = gate
+            stages = listOf(DownloadStage.RESOLVING, DownloadStage.CONVERTING)
+        }
+        val saver = FakeSaver(onSave = {
+            assertEquals(DownloadStage.SAVING, store.jobs.value.single().stage)
+        })
+        val coordinator = DownloadCoordinator(store, engine, saver, root, this)
+        assertTrue(coordinator.tryEnqueue(req("https://x.test/1")))
+        advanceUntilIdle()
+        val running = store.jobs.value.single()
+        assertEquals(JobStatus.RUNNING, running.status)
+        assertEquals(DownloadStage.CONVERTING, running.stage)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        val done = store.jobs.value.single()
+        assertEquals(JobStatus.DONE, done.status)
+        assertNull(done.stage)
         coordinator.shutdown()
         root.deleteRecursively()
     }

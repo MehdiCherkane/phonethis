@@ -48,4 +48,13 @@ class FormattingTest {
             Formatting.progressDetails(DownloadProgress(percent = null, downloadedBytes = 2_621_440, speedBytesPerSec = 1_048_576)),
         )
     }
+
+    @Test fun runningDetailShowsStageLabelsOrProgressWhileDownloading() {
+        val full = DownloadProgress(percent = 100, downloadedBytes = 1024, totalBytes = 1024, speedBytesPerSec = 512, etaSeconds = 0)
+        assertEquals("Checking video…", Formatting.runningDetail(full, DownloadStage.RESOLVING))
+        assertEquals("Converting to MP3…", Formatting.runningDetail(full, DownloadStage.CONVERTING))
+        assertEquals("1.0 KB / 1.0 KB · 512 B/s · 0s left", Formatting.runningDetail(full, DownloadStage.DOWNLOADING))
+        assertEquals("Downloading…", Formatting.runningDetail(null, DownloadStage.DOWNLOADING))
+        assertEquals("Starting download…", Formatting.runningDetail(null, null))
+    }
 }

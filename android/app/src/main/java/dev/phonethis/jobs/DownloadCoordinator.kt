@@ -2,6 +2,7 @@ package dev.phonethis.jobs
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,29 +25,60 @@ class DownloadCoordinator(
     @Volatile
     private var stopped = false
 
+    // Receiver controls and this worker run on the service's main dispatcher.
+    private var runningId: Long? = null
+    private var running: Job? = null
+
     private val worker: Job = scope.launch {
         for (id in pending) {
-            val job = store.jobs.value.firstOrNull { it.id == id } ?: continue
-            val dir = File(workRoot, "job-$id")
-            try {
-                dir.mkdirs()
-                store.markRunning(id)
-                if (job.request.playlist) downloadPlaylist(job, dir) else downloadSingle(job, dir)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                store.markFailed(id, failureMessage(e))
-            } finally {
-                dir.deleteRecursively()
-            }
+            val job = store.jobs.value.find { it.id == id && it.status == JobStatus.QUEUED } ?: continue
+            store.markRunning(id)
+            val task = launch(start = CoroutineStart.LAZY) { process(job) }
+            runningId = id
+            running = task
+            task.join()
+            running = null
+            runningId = null
         }
+    }
+
+    private suspend fun process(job: DownloadJob) {
+        val dir = File(workRoot, "job-${job.id}")
+        try {
+            dir.mkdirs()
+            if (job.request.playlist) downloadPlaylist(job, dir) else downloadSingle(job, dir)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            store.markFailed(job.id, failureMessage(e))
+        } finally {
+            // A fast Resume can already have put the paused job back in the queue.
+            val status = store.jobs.value.find { it.id == job.id }?.status
+            if (status != JobStatus.PAUSED && status != JobStatus.QUEUED) dir.deleteRecursively()
+        }
+    }
+
+    fun pause(id: Long): Boolean {
+        if (stopped || !store.pause(id)) return false
+        if (runningId == id) running?.cancel()
+        return true
+    }
+
+    fun requeue(id: Long): Boolean {
+        if (stopped || !store.requeue(id, maxActive)) return false
+        return schedule(id)
     }
 
     fun tryEnqueue(request: DownloadRequest): Boolean {
         if (stopped) return false
         val job = store.enqueue(request, maxActive) ?: return false
-        if (pending.trySend(job.id).isFailure) {
-            store.markFailed(job.id, STOPPED_MESSAGE)
+        return schedule(job.id)
+    }
+
+    private fun schedule(id: Long): Boolean {
+        if (pending.trySend(id).isFailure) {
+            store.markFailed(id, STOPPED_MESSAGE)
             return false
         }
         return true
@@ -60,28 +92,46 @@ class DownloadCoordinator(
     }
 
     private suspend fun downloadSingle(job: DownloadJob, dir: File) {
-        val file = engine.download(job.request, dir) { store.setProgress(job.id, it) }
+        val file = engine.download(
+            request = job.request,
+            workDir = dir,
+            onProgress = { store.setProgress(job.id, it) },
+            onStage = { store.setStage(job.id, it) },
+        )
+        currentCoroutineContext().ensureActive()
+        store.setStage(job.id, DownloadStage.SAVING)
         val saved = saver.save(file, job.request.format)
         val thumbnail = copyThumbnail(job.id, null, OutputFilePicker.pickThumbnail(dir))
         store.markDone(job.id, saved, thumbnail)
     }
 
     private suspend fun downloadPlaylist(job: DownloadJob, dir: File) {
-        val listing = engine.resolvePlaylist(job.request.url)
-        if (listing.entries.isEmpty()) throw IllegalStateException("No videos found in playlist")
-        val total = listing.entries.size
-        store.startPlaylist(job.id, listing.title, total)
+        val entries = job.playlistEntries.ifEmpty {
+            val listing = engine.resolvePlaylist(job.request.url)
+            if (listing.entries.isEmpty()) throw IllegalStateException("No videos found in playlist")
+            store.startPlaylist(job.id, listing.title, listing.entries.size, listing.entries)
+            listing.entries
+        }
         var lastError: String? = null
-        listing.entries.forEachIndexed { position, entry ->
+        var completed = job.savedCount + job.failedCount
+        for (index in (job.itemIndex ?: 1)..entries.size) {
             currentCoroutineContext().ensureActive()
-            val index = position + 1
+            if (index in job.savedIndices) continue
+            val entry = entries[index - 1]
             store.startPlaylistItem(job.id, index, entry.title)
             val itemDir = File(dir, "item-$index").apply { mkdirs() }
             try {
                 val itemRequest = job.request.copy(url = entry.url, playlist = false)
-                val file = engine.download(itemRequest, itemDir) { progress ->
-                    store.setProgress(job.id, progress.copy(percent = playlistPercent(index, total, progress.percent)))
-                }
+                val file = engine.download(
+                    request = itemRequest,
+                    workDir = itemDir,
+                    onProgress = { progress ->
+                        store.setProgress(job.id, progress.copy(percent = playlistPercent(completed + 1, entries.size, progress.percent)))
+                    },
+                    onStage = { store.setStage(job.id, it) },
+                )
+                currentCoroutineContext().ensureActive()
+                store.setStage(job.id, DownloadStage.SAVING)
                 val saved = saver.save(file, job.request.format)
                 val previous = store.jobs.value.firstOrNull { it.id == job.id }?.thumbnailPath
                 val thumbnail = copyThumbnail(job.id, index, OutputFilePicker.pickThumbnail(itemDir))
@@ -92,11 +142,12 @@ class DownloadCoordinator(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 lastError = failureMessage(e)
                 store.playlistItemFailed(job.id)
-            } finally {
-                itemDir.deleteRecursively()
             }
+            completed++
+            itemDir.deleteRecursively()
         }
         store.finishPlaylist(job.id, lastError)
     }

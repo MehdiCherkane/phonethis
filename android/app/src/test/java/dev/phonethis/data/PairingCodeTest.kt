@@ -13,8 +13,8 @@ class PairingCodeTest {
     }
 
     @Test fun formatIncludesIpPortAndToken() {
-        val token = "0123456789abcdef0123456789abcdef"
-        assertEquals("192.168.1.42:8765#$token", PairingCode.format("192.168.1.42", 8765, token))
+        val token = PairingCode.newToken(32)
+        assertEquals("lan2@192.168.1.42:8765#$token", PairingCode.format("192.168.1.42", 8765, token))
     }
 
     @Test fun tokenMatchRequiresExactValue() {

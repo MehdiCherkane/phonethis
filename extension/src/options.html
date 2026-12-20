@@ -4,20 +4,48 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PhoneThis</title>
+    <link rel="icon" type="image/png" href="../icons/icon32.png" />
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
     <main class="card">
-      <h1>PhoneThis</h1>
-      <ol class="instructions">
-        <li>On your phone: connect to the same Wi-Fi, open PhoneThis, turn on Ready to receive.</li>
-        <li>Copy the pairing code.</li>
-        <li>Paste it here and click Save &amp; test.</li>
-      </ol>
-      <label for="pairing-input">Pairing code</label>
-      <input id="pairing-input" type="text" autocomplete="off" spellcheck="false" placeholder="192.168.1.42:8765#…" />
-      <button id="save-button" type="button">Save &amp; test</button>
-      <p id="status" role="status"></p>
+      <header class="brand">
+        <img class="brand-mark" src="../icons/icon128.png" alt="" width="64" height="64" />
+        <div class="brand-copy">
+          <h1>PhoneThis</h1>
+          <p class="tagline">Send links to your Android phone for offline viewing.</p>
+        </div>
+      </header>
+      <section id="relay-pairing" hidden>
+        <div class="qr">
+          <canvas id="relay-qr" role="img" aria-label="One-time PhoneThis pairing QR code"></canvas>
+          <span id="expires"></span>
+        </div>
+        <div>
+          <h2>Pair your phone</h2>
+          <ol class="instructions" role="list">
+            <li>Open <strong>PhoneThis</strong> on Android.</li>
+            <li>In <strong>Settings</strong>, tap <strong>Scan QR code</strong> and scan this screen.</li>
+            <li>Turn on <strong>Ready to receive</strong>.</li>
+          </ol>
+        </div>
+      </section>
+      <section id="connected" hidden>
+        <h2 id="connection"></h2>
+        <p class="tagline" id="description"></p>
+      </section>
+      <p id="status" role="status" aria-live="polite"></p>
+      <button type="button" id="reload" hidden>Reload PhoneThis</button>
+      <button type="button" id="generate" hidden>Get a new QR code</button>
+      <button type="button" id="disconnect" class="secondary" hidden>Disconnect this computer</button>
+      <details id="manual" hidden>
+        <summary>Local Wi-Fi or existing relay code</summary>
+        <form id="pairing-form">
+          <label for="pairing-input">Pairing code from your phone</label>
+          <input id="pairing-input" type="password" autocomplete="off" spellcheck="false" placeholder="lan2@192.168.1.42:8765#… or relay#…" />
+          <button id="save-button" type="submit">Save &amp; test</button>
+        </form>
+      </details>
     </main>
     <script type="module" src="options.js"></script>
   </body>

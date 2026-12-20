@@ -9,9 +9,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 
-class MediaStoreSaver(private val context: Context) : FileSaver {
+class MediaStoreSaver(
+    private val context: Context,
+    private val copy: (File, OutputStream) -> Unit = { source, out -> source.inputStream().use { it.copyTo(out) } },
+) : FileSaver {
     override suspend fun save(source: File, format: OutputFormat): SavedFile = withContext(Dispatchers.IO) {
+        val mimeType = requireNotNull(SaverRules.verifiedMediaType(source)) { "Unsupported media file" }
         val resolver = context.contentResolver
         val collection = if (format == OutputFormat.MP3) {
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -20,14 +25,14 @@ class MediaStoreSaver(private val context: Context) : FileSaver {
         }
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, SaverRules.mimeTypeFor(source.name, format))
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.RELATIVE_PATH, SaverRules.relativePath(format))
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(collection, values) ?: throw IOException("Could not create MediaStore entry")
         try {
             val out = resolver.openOutputStream(uri) ?: throw IOException("Could not open MediaStore output")
-            out.use { output -> source.inputStream().use { it.copyTo(output) } }
+            out.use { copy(source, it) }
             currentCoroutineContext().ensureActive()
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)

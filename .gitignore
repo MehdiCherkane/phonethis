@@ -4,3 +4,14 @@ android/local.properties
 .idea/
 *.iml
 node_modules/
+
+/phonethis-relay-code.txt
+.vercel/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+/.signing/
+/website/downloads/

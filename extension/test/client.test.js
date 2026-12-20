@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import { MENU_JOBS, jobFromMenuId, pingPhone, sendJob } from "../src/lib/client.js";
 
 const pairing = {
-  host: "192.168.1.42",
-  port: 8765,
+  relay: true,
   token: "0123456789abcdef0123456789abcdef",
-  baseUrl: "http://192.168.1.42:8765",
-  originPattern: "http://192.168.1.42:8765/*",
+  baseUrl: "https://phonethis-relay.vercel.app/api",
 };
 const job = { url: "https://www.youtube.com/watch?v=abc", format: "mp4", quality: "1080" };
 const jsonResponse = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -63,7 +61,7 @@ test("sendJob posts only url, format, quality with token and an abort signal", a
   };
   const result = await sendJob(pairing, { ...job, label: "ignored" }, { fetchImpl });
   assert.deepEqual(result, { ok: true });
-  assert.equal(seen.url, "http://192.168.1.42:8765/enqueue");
+  assert.equal(seen.url, "https://phonethis-relay.vercel.app/api/enqueue");
   assert.equal(seen.init.method, "POST");
   assert.equal(seen.init.headers["X-Auth-Token"], pairing.token);
   assert.equal(seen.init.headers["Content-Type"], "application/json");
@@ -120,7 +118,7 @@ test("pingPhone uses GET /ping with token and maps 401", async () => {
     },
   });
   assert.deepEqual(ok, { ok: true });
-  assert.equal(seen.url, "http://192.168.1.42:8765/ping");
+  assert.equal(seen.url, "https://phonethis-relay.vercel.app/api/ping");
   assert.equal(seen.init.method, "GET");
   assert.equal(seen.init.headers["X-Auth-Token"], pairing.token);
   assert.equal(seen.init.body, undefined);

@@ -10,6 +10,16 @@ import dev.phonethis.ui.HomeScreen
 import dev.phonethis.ui.PhoneThisTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as PhoneThisApp).graph.visible.value = true
+    }
+
+    override fun onStop() {
+        (application as PhoneThisApp).graph.visible.value = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(

@@ -23,7 +23,7 @@ data class DownloadRequest(
         }
 }
 
-enum class JobStatus { QUEUED, RUNNING, DONE, FAILED }
+enum class JobStatus { QUEUED, RUNNING, PAUSED, DONE, FAILED }
 
 data class DownloadProgress(
     val percent: Int? = null,
@@ -44,6 +44,7 @@ data class DownloadJob(
     val request: DownloadRequest,
     val status: JobStatus,
     val progress: DownloadProgress? = null,
+    val stage: DownloadStage? = null,
     val fileName: String? = null,
     val mediaUri: String? = null,
     val error: String? = null,
@@ -54,4 +55,15 @@ data class DownloadJob(
     val itemTitle: String? = null,
     val savedCount: Int = 0,
     val failedCount: Int = 0,
-)
+    val playlistEntries: List<PlaylistEntry> = emptyList(),
+    val savedIndices: Set<Int> = emptySet(),
+) {
+    val canPause: Boolean
+        get() = status == JobStatus.QUEUED || (status == JobStatus.RUNNING && when (stage) {
+            null, DownloadStage.RESOLVING, DownloadStage.PREPARING, DownloadStage.DOWNLOADING -> true
+            else -> false
+        })
+
+    val canRetry: Boolean
+        get() = status == JobStatus.FAILED || (status == JobStatus.DONE && failedCount > 0)
+}

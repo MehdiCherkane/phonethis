@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -43,13 +42,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -74,19 +76,21 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.phonethis.PhoneThisApp
 import dev.phonethis.R
-import dev.phonethis.data.PairingCode
 import dev.phonethis.jobs.DownloadJob
 import dev.phonethis.jobs.Formatting
 import dev.phonethis.jobs.JobStatus
 import dev.phonethis.jobs.OutputFormat
 import dev.phonethis.jobs.SaverRules
+import dev.phonethis.jobs.StartupTiming
+import dev.phonethis.net.PairedDevices
 import dev.phonethis.service.ReceiverService
 import dev.phonethis.service.ReceiverState
+import kotlinx.coroutines.launch
 
 private enum class AppTab(val label: String, val icon: Int, val subtitle: String) {
     VIDEOS("Videos", R.drawable.ic_movie, "Save videos for offline watching"),
     AUDIO("Audio", R.drawable.ic_music, "Save music for offline listening"),
-    SETTINGS("Settings", R.drawable.ic_settings, "Storage, info and future preferences"),
+    SETTINGS("Settings", R.drawable.ic_settings, "Connection and storage"),
 }
 
 @Composable
@@ -94,7 +98,9 @@ fun HomeScreen() {
     val context = LocalContext.current
     val graph = (context.applicationContext as PhoneThisApp).graph
     val state by graph.receiverState.collectAsStateWithLifecycle()
+    val relayCode by graph.relayCode.collectAsStateWithLifecycle()
     val jobs by graph.jobStore.jobs.collectAsStateWithLifecycle()
+    val lastStartup by graph.lastStartup.collectAsStateWithLifecycle()
     var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
     val selectedTab = AppTab.entries[selectedIndex]
 
@@ -135,7 +141,7 @@ fun HomeScreen() {
                 format = OutputFormat.MP4,
                 state = state,
                 jobs = jobs,
-                token = graph.token,
+                remote = relayCode.isNotEmpty(),
                 onToggleReceiver = onReceiverToggle,
                 modifier = Modifier.padding(padding),
             )
@@ -144,11 +150,21 @@ fun HomeScreen() {
                 format = OutputFormat.MP3,
                 state = state,
                 jobs = jobs,
-                token = graph.token,
+                remote = relayCode.isNotEmpty(),
                 onToggleReceiver = onReceiverToggle,
                 modifier = Modifier.padding(padding),
             )
             AppTab.SETTINGS -> SettingsSection(
+                lastStartup = lastStartup,
+                relayCode = relayCode,
+                editable = state is ReceiverState.Stopped || state is ReceiverState.Error,
+                saveCode = graph::saveRelayCode,
+                resetLanKey = graph::resetLanKey,
+                pairedDevices = graph.pairedDevices,
+                startReceiving = {
+                    selectedIndex = AppTab.VIDEOS.ordinal
+                    onReceiverToggle(true)
+                },
                 modifier = Modifier.padding(padding),
                 versionName = remember(context) { appVersion(context) },
             )
@@ -249,7 +265,7 @@ private fun DownloadsSection(
     format: OutputFormat,
     state: ReceiverState,
     jobs: List<DownloadJob>,
-    token: String,
+    remote: Boolean,
     onToggleReceiver: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -261,7 +277,8 @@ private fun DownloadsSection(
                 when (it.status) {
                     JobStatus.RUNNING -> 0
                     JobStatus.QUEUED -> 1
-                    JobStatus.DONE, JobStatus.FAILED -> 2
+                    JobStatus.PAUSED -> 2
+                    JobStatus.DONE, JobStatus.FAILED -> 3
                 }
             }.thenByDescending { it.id },
         )
@@ -274,7 +291,7 @@ private fun DownloadsSection(
             .padding(top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ReceiverCard(state = state, token = token, onToggleReceiver = onToggleReceiver)
+        ReceiverCard(state = state, remote = remote, onToggleReceiver = onToggleReceiver)
         SectionHeading(
             title = tab.label,
             subtitle = "Saved to $folder · tap a finished card to play",
@@ -284,7 +301,19 @@ private fun DownloadsSection(
             EmptyDownloads(format)
         } else {
             visibleJobs.forEach { job ->
-                DownloadCard(job = job, onOpen = { openSavedMedia(context, job) })
+                DownloadCard(
+                    job = job,
+                    receiverOn = state is ReceiverState.Ready,
+                    onOpen = { openSavedMedia(context, job) },
+                    onControl = {
+                        val downloads = (context.applicationContext as PhoneThisApp).graph.downloads
+                        val changed = if (job.canPause) downloads?.pause(job.id) else downloads?.requeue(job.id)
+                        if (changed != true) {
+                            val message = if (job.canRetry) "Queue full. Try again later." else "Download status changed."
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
             }
         }
     }
@@ -293,7 +322,7 @@ private fun DownloadsSection(
 @Composable
 private fun ReceiverCard(
     state: ReceiverState,
-    token: String,
+    remote: Boolean,
     onToggleReceiver: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -301,13 +330,13 @@ private fun ReceiverCard(
     val title = when (state) {
         ReceiverState.Stopped -> "Receiver off"
         ReceiverState.Starting -> "Starting receiver"
-        is ReceiverState.Ready -> "Ready to receive"
+        is ReceiverState.Ready -> if (state.retry == null) "Ready to receive" else "Reconnecting to relay"
         is ReceiverState.Error -> "Couldn't start receiver"
     }
     val status = when (state) {
         ReceiverState.Stopped -> "Off"
         ReceiverState.Starting -> "Starting…"
-        is ReceiverState.Ready -> "On"
+        is ReceiverState.Ready -> state.status
         is ReceiverState.Error -> "Needs attention"
     }
     Card(
@@ -335,7 +364,8 @@ private fun ReceiverCard(
                         text = status,
                         style = MaterialTheme.typography.labelMedium,
                         color = when (state) {
-                            is ReceiverState.Ready -> MaterialTheme.colorScheme.primary
+                            is ReceiverState.Ready -> if (state.retry == null) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error
                             is ReceiverState.Error -> MaterialTheme.colorScheme.error
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -345,7 +375,8 @@ private fun ReceiverCard(
             }
             when (val current = state) {
                 ReceiverState.Stopped -> Text(
-                    text = "Turn on to accept downloads from your computer on this Wi-Fi.",
+                    text = if (remote) "Turn on to collect links from the relay. Downloads may use mobile data."
+                        else "Scan a QR code in Settings for internet pairing, or turn on to receive over local Wi-Fi.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -365,56 +396,83 @@ private fun ReceiverCard(
                     )
                 }
                 is ReceiverState.Ready -> {
+                    if (current.retry != null) {
+                        Text(
+                            text = "Your pairing is saved. PhoneThis will keep trying to collect queued links.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(onClick = current.retry, modifier = Modifier.fillMaxWidth()) {
+                            Text("Retry now")
+                        }
+                        return@Column
+                    }
                     Text(
                         text = "On your computer, right-click a video link and choose Send to phone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val code = PairingCode.format(current.ip, current.port, token)
-                    val displayCode = code.split("#", limit = 2).let { parts ->
-                        if (parts.size == 2) "${parts[0]}#\n${parts[1]}" else code
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (current.code == PairedDevices.SECURE) {
                         Text(
-                            text = "Pairing code",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "Encrypted relay · Manage computers in Settings",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        ) {
-                            SelectionContainer {
-                                Text(
-                                    text = displayCode,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                    } else {
+                        val code = current.code
+                        var revealed by remember(code) { mutableStateOf(false) }
+                        val displayCode = if (revealed) code.replace("#", "#\n")
+                            else code.substringBefore('#') + "#••••••"
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Pairing code",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            ) {
+                                Column {
+                                    Text(
+                                        text = displayCode,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    TextButton(onClick = { revealed = !revealed }) {
+                                        Text(if (revealed) "Hide code" else "Show code")
+                                    }
+                                }
                             }
                         }
+                        Button(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = ClipData.newPlainText("PhoneThis pairing code", code)
+                                clip.description.extras = android.os.PersistableBundle().apply {
+                                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                                }
+                                clipboard.setPrimaryClip(clip)
+                                Toast.makeText(context, "Pairing code copied", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text("Copy pairing code")
+                        }
+                        Text(
+                            text = if (remote) "Use this private code in the extension to send links over the internet."
+                                else "Paste it into the extension. Both devices must be on the same Wi-Fi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Button(
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("PhoneThis pairing code", code))
-                            Toast.makeText(context, "Pairing code copied", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text("Copy pairing code")
-                    }
-                    Text(
-                        text = "Paste it into the PhoneThis extension on your computer. Both devices must be on the same Wi-Fi.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 is ReceiverState.Error -> {
                     Surface(
@@ -525,7 +583,12 @@ private fun EmptyDownloads(format: OutputFormat) {
 }
 
 @Composable
-private fun DownloadCard(job: DownloadJob, onOpen: () -> Unit) {
+private fun DownloadCard(
+    job: DownloadJob,
+    receiverOn: Boolean,
+    onOpen: () -> Unit,
+    onControl: () -> Unit,
+) {
     val shape = RoundedCornerShape(20.dp)
     val borderColor = when (job.status) {
         JobStatus.RUNNING -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
@@ -562,9 +625,35 @@ private fun DownloadCard(job: DownloadJob, onOpen: () -> Unit) {
             ) {
                 when (job.status) {
                     JobStatus.QUEUED -> QueuedJobRow(job)
-                    JobStatus.RUNNING -> RunningJob(job)
+                    JobStatus.RUNNING, JobStatus.PAUSED -> RunningJob(job)
                     JobStatus.FAILED -> FailedJobRow(job)
                     JobStatus.DONE -> DoneJobRow(job)
+                }
+                val action = when {
+                    job.canPause -> "Pause"
+                    job.status == JobStatus.PAUSED -> "Resume"
+                    job.canRetry && job.savedCount > 0 -> "Retry remaining"
+                    job.canRetry -> "Retry"
+                    else -> null
+                }
+                if (action != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (receiverOn) job.request.url else "Turn on Ready to receive first.",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        OutlinedButton(onClick = onControl, enabled = receiverOn) {
+                            Text(action)
+                        }
+                    }
                 }
             }
         }
@@ -573,6 +662,7 @@ private fun DownloadCard(job: DownloadJob, onOpen: () -> Unit) {
 
 @Composable
 private fun RunningJob(job: DownloadJob) {
+    val paused = job.status == JobStatus.PAUSED
     val progress = job.progress
     val isPlaylist = job.request.playlist
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -592,17 +682,18 @@ private fun RunningJob(job: DownloadJob) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (isPlaylist) {
-                        "${job.itemIndex ?: 0} of ${job.itemCount ?: 0} · ${job.request.label}"
-                    } else {
-                        "Downloading"
+                    text = when {
+                        paused -> "Paused"
+                        isPlaylist && job.itemIndex != null -> "${job.itemIndex} of ${job.itemCount} · ${job.request.label}"
+                        isPlaylist -> "Checking playlist…"
+                        else -> "Downloading"
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
             Text(
-                text = Formatting.percentLabel(progress?.percent),
+                text = if (paused && progress?.percent == null) "" else Formatting.percentLabel(progress?.percent),
                 style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -616,9 +707,14 @@ private fun RunningJob(job: DownloadJob) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        JobProgressBar(progress?.percent)
-        Text(
-            text = Formatting.progressDetails(progress).ifEmpty { "Starting download…" },
+        if (!paused || progress?.percent != null) JobProgressBar(progress?.percent)
+        val detail = when {
+            !paused -> Formatting.runningDetail(progress, job.stage)
+            isPlaylist -> "${job.savedCount} saved · ${job.failedCount} failed"
+            else -> Formatting.progressDetails(progress?.copy(speedBytesPerSec = null, etaSeconds = null))
+        }
+        if (detail.isNotEmpty()) Text(
+            text = detail,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -789,7 +885,17 @@ private fun FailedJobRow(job: DownloadJob) {
 @Composable
 private fun JobBadge(job: DownloadJob, isError: Boolean = false) {
     val thumbnail = remember(job.thumbnailPath) {
-        job.thumbnailPath?.let { path -> BitmapFactory.decodeFile(path)?.asImageBitmap() }
+        job.thumbnailPath?.let { path ->
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, options)
+            if (options.outWidth !in 1..8192 || options.outHeight !in 1..8192) return@let null
+            options.inSampleSize = 1
+            options.inJustDecodeBounds = false
+            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 256) {
+                options.inSampleSize *= 2
+            }
+            BitmapFactory.decodeFile(path, options)?.asImageBitmap()
+        }
     }
     if (thumbnail != null) {
         Image(
@@ -844,7 +950,17 @@ private fun IconBadge(iconRes: Int, background: Color, tint: Color) {
 }
 
 @Composable
-private fun SettingsSection(modifier: Modifier = Modifier, versionName: String) {
+private fun SettingsSection(
+    lastStartup: StartupTiming?,
+    relayCode: String,
+    editable: Boolean,
+    saveCode: (String) -> Unit,
+    resetLanKey: () -> Boolean,
+    pairedDevices: PairedDevices,
+    startReceiving: () -> Unit,
+    modifier: Modifier = Modifier,
+    versionName: String,
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -858,26 +974,21 @@ private fun SettingsSection(modifier: Modifier = Modifier, versionName: String) 
             subtitle = "Preferences and saved file locations",
         )
         SettingsCard {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                IconBadge(
-                    iconRes = R.drawable.ic_settings,
-                    background = MaterialTheme.colorScheme.primaryContainer,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            PairingSettings(relayCode, editable, pairedDevices, saveCode, startReceiving, resetLanKey)
+        }
+        lastStartup?.let { timing ->
+            fun seconds(ms: Long) = "%.1f s".format(ms / 1000.0)
+            Text("Last download startup", style = MaterialTheme.typography.titleMedium)
+            SettingsCard {
+                Text("${seconds(timing.totalMs)} to first media data", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Host check ${seconds(timing.hostMs)} · Downloader ${seconds(timing.launchMs)}\n" +
+                        "Checking video ${seconds(timing.extractMs)} · Preparing ${seconds(timing.prepareMs)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text("More settings coming soon", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = "Download and playback options will live here later.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                val mode = if (timing.standardLaunch) "Standard launch" else "Reusable downloader"
+                Text(if (timing.attempts > 1) "$mode · Retried" else mode, style = MaterialTheme.typography.labelMedium)
             }
         }
         Text(
@@ -919,7 +1030,7 @@ private fun SettingsSection(modifier: Modifier = Modifier, versionName: String) 
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "Personal LAN downloader. Saves files on this phone and works only on your home Wi-Fi.",
+                    text = "Downloads and saves files on this phone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -974,7 +1085,8 @@ private fun SavedFolderRow(
 
 private fun openSavedMedia(context: Context, job: DownloadJob) {
     val mediaUri = job.mediaUri?.takeIf { it.isNotBlank() }
-    if (mediaUri == null) {
+    val type = SaverRules.mimeTypeFor(job.fileName.orEmpty())
+    if (mediaUri == null || type == null) {
         Toast.makeText(
             context,
             "Saved location is unavailable. Open the file from your files app.",
@@ -983,10 +1095,7 @@ private fun openSavedMedia(context: Context, job: DownloadJob) {
         return
     }
     val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(
-            Uri.parse(mediaUri),
-            SaverRules.mimeTypeFor(job.fileName.orEmpty(), job.request.format),
-        )
+        setDataAndType(Uri.parse(mediaUri), type)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     try {

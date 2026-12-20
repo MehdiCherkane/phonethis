@@ -57,10 +57,12 @@ class JobStoreTest {
         store.markDone(a.id, SavedFile("content://phonethis/a", "a.mp4"))
         store.markRunning(b.id)
         store.setProgress(b.id, DownloadProgress(percent = 20))
+        store.setStage(b.id, DownloadStage.SAVING)
         store.failActive("Receiver stopped")
         assertEquals(listOf(JobStatus.DONE, JobStatus.FAILED, JobStatus.FAILED), store.jobs.value.map { it.status })
         assertEquals("Receiver stopped", store.jobs.value[2].error)
         assertNull(store.jobs.value[1].progress)
+        assertNull(store.jobs.value[1].stage)
     }
 
     @Test fun markDoneStoresThumbnailPath() {
@@ -160,5 +162,53 @@ class JobStoreTest {
         assertEquals(0, queued.savedCount)
         assertEquals(0, queued.failedCount)
         assertNull(queued.thumbnailPath)
+    }
+
+    @Test fun stageUpdatesOnlyRunningJobsAndClearsOnCompletion() {
+        val store = JobStore()
+        val a = store.enqueue(req, 20)!!
+        val queued = store.enqueue(req, 20)!!
+        store.markRunning(a.id)
+        store.setStage(a.id, DownloadStage.CONVERTING)
+        assertEquals(DownloadStage.CONVERTING, store.jobs.value.first { it.id == a.id }.stage)
+        store.setStage(queued.id, DownloadStage.RESOLVING)
+        assertNull(store.jobs.value.first { it.id == queued.id }.stage)
+        store.markDone(a.id, SavedFile("content://phonethis/a", "a.mp4"))
+        assertNull(store.jobs.value.first { it.id == a.id }.stage)
+        store.setStage(a.id, DownloadStage.SAVING)
+        assertNull(store.jobs.value.first { it.id == a.id }.stage)
+
+        store.markRunning(queued.id)
+        store.setStage(queued.id, DownloadStage.PREPARING)
+        store.markFailed(queued.id, "boom")
+        assertNull(store.jobs.value.first { it.id == queued.id }.stage)
+
+        val playlist = store.enqueue(req.copy(playlist = true), 20)!!
+        store.markRunning(playlist.id)
+        store.startPlaylist(playlist.id, "List", 2)
+        store.startPlaylistItem(playlist.id, 1, "One")
+        store.setProgress(playlist.id, DownloadProgress(percent = 50))
+        store.setStage(playlist.id, DownloadStage.DOWNLOADING)
+        store.startPlaylistItem(playlist.id, 2, "Two")
+        val second = store.jobs.value.first { it.id == playlist.id }
+        assertNull(second.progress)
+        assertNull(second.stage)
+        store.setStage(playlist.id, DownloadStage.SAVING)
+        assertEquals(DownloadStage.SAVING, store.jobs.value.first { it.id == playlist.id }.stage)
+        store.playlistItemSaved(playlist.id)
+        store.finishPlaylist(playlist.id, null)
+        val done = store.jobs.value.first { it.id == playlist.id }
+        assertEquals(JobStatus.DONE, done.status)
+        assertNull(done.stage)
+
+        val failedPlaylist = store.enqueue(req.copy(playlist = true), 20)!!
+        store.markRunning(failedPlaylist.id)
+        store.startPlaylist(failedPlaylist.id, "Bad", 1)
+        store.startPlaylistItem(failedPlaylist.id, 1, "One")
+        store.setStage(failedPlaylist.id, DownloadStage.CONVERTING)
+        store.finishPlaylist(failedPlaylist.id, "ERROR: nope")
+        val failed = store.jobs.value.first { it.id == failedPlaylist.id }
+        assertEquals(JobStatus.FAILED, failed.status)
+        assertNull(failed.stage)
     }
 }
