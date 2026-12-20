@@ -4,7 +4,6 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
-import android.system.Os
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CancellationException
@@ -17,7 +16,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -28,8 +26,10 @@ class MediaStoreSaverTest {
     @Test fun savesMp3UnderMusicAndMp4UnderMovies() = runBlocking {
         val saver = MediaStoreSaver(context)
         val stamp = System.nanoTime()
-        val mp3 = File(context.cacheDir, "s2p-$stamp.mp3").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        val mp4 = File(context.cacheDir, "s2p-$stamp.mp4").apply { writeBytes(byteArrayOf(4, 5, 6, 7)) }
+        val mp3 = File(context.cacheDir, "s2p-$stamp.mp3").apply { writeBytes("ID3".toByteArray() + ByteArray(12)) }
+        val mp4 = File(context.cacheDir, "s2p-$stamp.mp4").apply {
+            writeBytes(byteArrayOf(0, 0, 0, 16) + "ftypisom".toByteArray() + ByteArray(4))
+        }
         val savedUris = mutableListOf<Uri>()
         try {
             val audio = saver.save(mp3, OutputFormat.MP3)
@@ -50,24 +50,20 @@ class MediaStoreSaverTest {
     }
 
     @Test fun cancellationDuringPublishDeletesPendingRow() = runBlocking {
-        val saver = MediaStoreSaver(context)
         val name = "cancel-${System.nanoTime()}.mp3"
-        val fifo = File(context.cacheDir, name)
-        Os.mkfifo(fifo.path, 384) // 0600
+        val source = File(context.cacheDir, name).apply { writeBytes("ID3".toByteArray() + ByteArray(12)) }
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val dataWritten = CountDownLatch(1)
         val releaseWriter = CountDownLatch(1)
-        val writer = Thread {
-            FileOutputStream(fifo).use { out ->
-                out.write(byteArrayOf(1, 2, 3, 4))
-                out.flush()
-                dataWritten.countDown()
-                releaseWriter.await(10, TimeUnit.SECONDS)
-            }
-        }.apply { start() }
+        val saver = MediaStoreSaver(context) { file, out ->
+            file.inputStream().use { it.copyTo(out) }
+            out.flush()
+            dataWritten.countDown()
+            releaseWriter.await(10, TimeUnit.SECONDS)
+        }
         val job = launch(Dispatchers.IO) {
             try {
-                saver.save(fifo, OutputFormat.MP3)
+                saver.save(source, OutputFormat.MP3)
                 error("save should have been cancelled")
             } catch (_: CancellationException) {
                 // expected
@@ -77,12 +73,11 @@ class MediaStoreSaverTest {
             assertTrue("writer did not hand off data", dataWritten.await(10, TimeUnit.SECONDS))
             job.cancel()
             releaseWriter.countDown()
-            writer.join(10_000)
             job.join()
             assertEquals(0, countRows(collection, name))
         } finally {
             releaseWriter.countDown()
-            fifo.delete()
+            source.delete()
             context.contentResolver.delete(collection, "${MediaStore.MediaColumns.DISPLAY_NAME}=?", arrayOf(name))
         }
     }

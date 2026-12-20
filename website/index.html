@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d11">
+  <link rel="icon" href="assets/phone.png">
+  <link rel="preload" href="assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <title>PhoneThis — Just 3 clicks. Watch offline.</title>
+  <meta name="description" content="Pair your Android phone with Chrome or Brave once. Then send a video or MP3 to your phone in just 3 mouse clicks. Try the interactive PhoneThis demo.">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" width="0" height="0">
+    <defs>
+      <!-- The three pointers from the PhoneThis mark, each aimed at one corner. -->
+      <path id="pointer" d="M0 0 41-20 33 0 41 20Z" fill="currentColor" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+      <g id="click">
+        <use href="#pointer" transform="scale(.48)"/>
+        <circle r="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      </g>
+    </defs>
+  </svg>
+  <header class="wrap">
+    <a class="brand" href="./index.html"><img src="assets/phone.png" alt="" width="44" height="44">PhoneThis</a>
+    <nav aria-label="Main"><a href="#demo">Try it</a><a href="#setup">Setup</a><a href="#faq">FAQ</a><a href="privacy.html">Privacy</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap stage">
+        <div class="copy">
+          <h1>Just <span class="three">3<svg aria-hidden="true" viewBox="0 0 100 100">
+            <g transform="translate(28 26) rotate(240)"><use href="#click"/></g>
+            <g transform="translate(74 50)"><use href="#click"/></g>
+            <g transform="translate(29 73) rotate(120)"><use href="#click"/></g>
+          </svg></span> clicks.<br>Watch offline<span>.</span></h1>
+          <p>Pair once, then save videos or MP3s from your browser to your Android phone.</p>
+          <div class="actions">
+            <a class="button" href="downloads/PhoneThis.apk" download><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path fill="currentColor" fill-rule="evenodd" stroke="none" d="M.5 18.3a11.5 11.5 0 0 1 5.6-9.7L4 5q-.5-1 .6-1.1.4 0 .7.5l2.1 3.5q4.6-1.9 9.2 0l2.1-3.5q.3-.5.7-.5 1.1.1.6 1.1l-2.1 3.6a11.5 11.5 0 0 1 5.6 9.7zM6.8 15a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 1 0 0 2.2zm10.4 0a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 1 0 0 2.2z"/></svg> Download APK</a>
+            <a class="button secondary" href="downloads/PhoneThis-extension.zip" data-install><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M9 4a2.5 2.5 0 1 1 5 0v1h5v5h1a2.5 2.5 0 1 1 0 5h-1v5h-5v-1a2.5 2.5 0 1 0-5 0v1H4v-5h1a2.5 2.5 0 1 0 0-5H4V5h5Z"/></svg> Get extension</a>
+          </div>
+          <small>Android 10+ <b>·</b> <span data-release>v0.2.0 · 127.5 MiB</span></small>
+        </div>
+        <div class="preview" aria-hidden="true">
+          <div class="phone">
+            <div class="screen">
+              <div class="apphead">
+                <div class="status">9:41 <svg width="49" height="12" viewBox="0 0 49 12" fill="currentColor"><path d="M0 11 11 1v10zm15-8q7-5 14 0l-7 8Z"/><rect x="33" y="2" width="14" height="8" rx="1"/><path d="M48 4h1v4h-1z"/></svg></div>
+                <div class="applogo"><img src="assets/phone.png" width="36" height="36" alt="">PhoneThis</div>
+              </div>
+              <div class="receive"><em></em>Ready to receive<span>Relay connected</span></div>
+              <strong>Videos</strong>
+              <div class="movie">
+                <div class="cover"><span>04:18</span></div>
+                <strong>Beyond the Ridge</strong>
+                <div class="progress"></div>
+                <span>Downloading · 68%</span>
+              </div>
+              <div class="saved"><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z"/></svg> Movies/PhoneThis</div>
+              <div class="tabs"><div><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></svg>Videos</div><div><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M10 18V6l10-3v12M10 10l10-3"/><ellipse cx="7" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>Audio</div><div><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><circle cx="12" cy="12" r="3"/><path d="m10 2-1 3-2 1-3-.2-2 3.5 2 2v2l-2 2 2 3.5 3-.4 2 1 1 2.6h4l1-2.6 2-1 3 .4 2-3.5-2-2v-2l2-2-2-3.5-3 .2-2-1-1-3z"/></svg>Settings</div></div>
+            </div>
+          </div>
+          <div class="menu">
+            <div><img src="assets/phone.png" width="22" height="22" alt=""> Send to phone <svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="m9 6 6 6-6 6"/></svg></div>
+            <div><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M10 18V6l10-3v12M10 10l10-3"/><ellipse cx="7" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg> Audio (MP3)</div>
+            <div><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></svg> Video (Best)</div>
+            <svg class="cursor" viewBox="0 0 36 41"><path d="M2 2 32 22 19 23 13 36Z" fill="white" stroke="#121316" stroke-width="2.3" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="demo" class="wrap section" aria-labelledby="demo-title">
+      <div class="guide">
+        <h2 id="demo-title">Try all 3 clicks</h2>
+        <p>One cursor in our logo for every click.</p>
+        <div class="walkthrough">
+          <svg class="mark" aria-hidden="true" viewBox="0 0 100 100">
+            <path d="M33.5 31.8 65 50 33.5 68.2Z" fill="#ff5a1f" stroke="#ff5a1f" stroke-width="6" stroke-linejoin="round"/>
+            <path d="M42.5 37.5V49.5 M37 44 42.5 49.5 48 44 M37 57H48" fill="none" stroke="#111318" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <g transform="translate(30.5 26.6) rotate(240)"><use href="#click"/></g>
+            <g transform="translate(71 50)"><use href="#click"/></g>
+            <g transform="translate(30.5 73.4) rotate(120)"><use href="#click"/></g>
+          </svg>
+          <ol class="clicks">
+            <li>Right-click a video.</li>
+            <li>Pick <strong>Send to phone</strong>.</li>
+            <li>Choose video or MP3.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="simulator" hidden>
+        <div class="toolbar">
+          <strong>Beyond the Ridge</strong>
+          <span>Interactive demo</span>
+        </div>
+        <div class="player">
+          <button class="start" aria-label="Open the demo video menu">
+            <span class="prompt">
+              <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M4 3 21 13 13 14 10 21Z" fill="currentColor"/></svg>
+              <span>Right-click here</span><span>Tap here</span>
+            </span>
+          </button>
+          <div class="controls" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 1 15 8 2 15Z" fill="currentColor"/></svg>
+            1:32 <i></i> 4:18
+          </div>
+          <button class="send" hidden>
+            <img src="assets/phone.png" alt="" width="26" height="26">
+            Send to phone
+            <svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <div class="formats" role="group" aria-label="Choose a format" hidden>
+            <button data-format="mp4">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></svg>
+              Video (Best)
+            </button>
+            <button data-format="mp3">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M10 18V6l10-3v12M10 10l10-3"/><ellipse cx="7" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
+              Audio (MP3)
+            </button>
+          </div>
+          <div class="finish" hidden>
+            <svg class="received" aria-hidden="true" viewBox="0 0 48 64">
+              <rect x="5" y="2" width="38" height="60" rx="8"/>
+              <path d="M21 8h6m-7 48h8"/>
+              <path class="tick" pathLength="1" d="M13 32l8 8 15-16"/>
+            </svg>
+            <div class="result" role="status" id="demo-result"></div>
+            <button class="replay" aria-describedby="demo-result">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></svg>
+              Try again
+            </button>
+          </div>
+        </div>
+        <small>This demo won’t send or download any files.</small>
+      </div>
+    </section>
+    <section id="setup" class="wrap section">
+      <h2>One-time setup</h2>
+      <ol class="steps">
+        <li><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><h3>1. Install both</h3>Open the <a href="downloads/PhoneThis.apk" download>APK</a> on Android. On your computer, <a href="downloads/PhoneThis-extension.zip" data-install>install the extension</a> in Chrome or Brave.</li>
+        <li><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm11-1h3v3h-3zm7 0v5h-3m-4 2h1m6 0h.1"/></svg><h3>2. Scan to pair</h3>Click the extension icon. In PhoneThis on Android, open <strong>Settings → Scan QR code</strong> and scan your computer screen.</li>
+        <li><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="m21 3-6 18-4-8-8-4zM11 13 21 3"/></svg><h3>3. Turn on receiving</h3>Enable <strong>Ready to receive</strong> on your phone. You can now send links from your computer while your phone stays in your pocket.</li>
+      </ol>
+    </section>
+    <section class="wrap section faq" id="faq">
+      <h2>FAQ</h2>
+      <div>
+        <details><summary>What devices work with PhoneThis?</summary><p>You need Android 10 or newer on a 64-bit ARM or x86 device, plus Chrome or Brave on a computer. There’s no iPhone app.</p></details>
+        <details><summary>How do I install the APK?</summary><p>Download the APK from this page on your phone, then open it from Downloads. If Android asks, allow this browser to install unknown apps only if you trust the source. Turn that permission off again after installation.</p><p>Already running a developer build? A different signing key can prevent installation. Keep your existing app and pairing data until you have a migration plan.</p></details>
+        <details><summary>Do both devices need the same Wi-Fi?</summary><p>No. When you pair by QR code, the relay delivers encrypted links over the internet. Your phone downloads the media directly, so mobile data charges may apply. You can also pair locally on the same Wi-Fi.</p></details>
+        <details><summary>Where do my downloads go?</summary><p>Look in Movies/PhoneThis for videos and Music/PhoneThis for MP3s. You can also tap a completed download in the app to play it.</p></details>
+        <details><summary>What can I download?</summary><p>Only save media you have permission to download from the source. Check the site’s terms and the creator’s license. Some sites and formats are unsupported.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a class="brand" href="./index.html"><img src="assets/phone.png" alt="" width="44" height="44">PhoneThis</a><a href="./privacy.html">Privacy</a><a href="downloads/release.json">File checksums</a></footer>
+  <dialog aria-labelledby="install-title">
+    <form method="dialog"><button aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="m6 6 12 12m0-12L6 18"/></svg></button></form>
+    <h2 id="install-title">Get the extension</h2>
+    <p>Manual install for desktop Chrome and Brave</p>
+    <ol>
+      <li>Download the ZIP on your computer and extract it into a folder you’ll keep.</li>
+      <li>Type <code>chrome://extensions</code> or <code>brave://extensions</code> in the address bar.</li>
+      <li>Turn on <strong>Developer mode</strong>. Click <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</li>
+      <li>Click PhoneThis in the extensions menu to see your pairing QR code.</li>
+    </ol>
+    <a class="button" download href="downloads/PhoneThis-extension.zip"><svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg> Download ZIP</a>
+    <small>Only install code you trust. Updates are manual.</small>
+  </dialog>
+</body>
+</html>

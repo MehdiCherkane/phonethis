@@ -5,17 +5,8 @@ import dev.phonethis.jobs.DownloadRequest
 import dev.phonethis.jobs.OutputFormat
 import dev.phonethis.jobs.VideoQuality
 import org.json.JSONObject
-import java.net.URI
 
 data class HttpReply(val status: Int, val body: String)
-
-internal fun isHttpUrl(url: String): Boolean {
-    if (url.isEmpty() || url.length > 2048 || url.startsWith("-")) return false
-    if (url.any { it.isWhitespace() || it.isISOControl() }) return false
-    val uri = try { URI(url) } catch (_: Exception) { return false }
-    if (uri.scheme != "http" && uri.scheme != "https") return false
-    return !uri.host.isNullOrBlank()
-}
 
 class RequestRouter(
     private val token: String,

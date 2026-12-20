@@ -4,3 +4,30 @@ android/local.properties
 .idea/
 *.iml
 node_modules/
+
+/phonethis-relay-code.txt
+.vercel/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+/.signing/
+/website/downloads/
+
+# Local design sources and working notes
+/.impeccable/
+/.superpowers/
+/docs/superpowers/
+/PhoneThis logo concepts-project.zip
+/PhoneThis_logo.png
+
+# Local tools and signing files
+**/.kotlin/
+__pycache__/
+*.p12
+*.pfx
+*.apk
+*.aab
+.DS_Store

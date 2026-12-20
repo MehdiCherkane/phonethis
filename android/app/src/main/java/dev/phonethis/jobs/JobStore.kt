@@ -10,16 +10,41 @@ class JobStore {
     private val _jobs = MutableStateFlow<List<DownloadJob>>(emptyList())
     val jobs: StateFlow<List<DownloadJob>> = _jobs.asStateFlow()
 
+    private fun activeCount() = _jobs.value.count {
+        it.status == JobStatus.QUEUED || it.status == JobStatus.RUNNING || it.status == JobStatus.PAUSED
+    }
+
     fun enqueue(request: DownloadRequest, maxActive: Int): DownloadJob? = synchronized(lock) {
         val current = _jobs.value
-        val active = current.count { it.status == JobStatus.QUEUED || it.status == JobStatus.RUNNING }
-        if (active >= maxActive) return null
+        if (activeCount() >= maxActive) return null
         val job = DownloadJob(id = nextId++, request = request, status = JobStatus.QUEUED)
         _jobs.value = current + job
         job
     }
 
-    fun markRunning(id: Long) = update(id) { it.copy(status = JobStatus.RUNNING, error = null, stage = null) }
+    fun pause(id: Long): Boolean = synchronized(lock) {
+        val job = _jobs.value.find { it.id == id } ?: return false
+        if (!job.canPause) return false
+        update(id) { it.copy(status = JobStatus.PAUSED, stage = null) }
+        true
+    }
+
+    fun requeue(id: Long, maxActive: Int): Boolean = synchronized(lock) {
+        val job = _jobs.value.find { it.id == id } ?: return false
+        if (job.status == JobStatus.PAUSED) {
+            update(id) { it.copy(status = JobStatus.QUEUED) }
+        } else {
+            if (!job.canRetry || activeCount() >= maxActive) return false
+            update(id) {
+                it.copy(status = JobStatus.QUEUED, error = null, failedCount = 0, itemIndex = null, itemTitle = null)
+            }
+        }
+        true
+    }
+
+    fun markRunning(id: Long) = update(id) {
+        it.copy(status = JobStatus.RUNNING, error = null, stage = null, progress = null)
+    }
 
     fun setProgress(id: Long, progress: DownloadProgress) = update(id) { job ->
         if (job.status != JobStatus.RUNNING) {
@@ -46,13 +71,14 @@ class JobStore {
         )
     }
 
-    fun startPlaylist(id: Long, title: String?, itemCount: Int) = update(id) { job ->
+    fun startPlaylist(id: Long, title: String?, itemCount: Int, entries: List<PlaylistEntry> = emptyList()) = update(id) { job ->
         if (job.status != JobStatus.RUNNING) {
             job
         } else {
             job.copy(
                 title = title?.takeIf { it.isNotBlank() },
                 itemCount = itemCount,
+                playlistEntries = entries,
                 itemIndex = null,
                 itemTitle = null,
                 savedCount = 0,
@@ -83,6 +109,7 @@ class JobStore {
         } else {
             job.copy(
                 savedCount = job.savedCount + 1,
+                savedIndices = job.itemIndex?.let { job.savedIndices + it } ?: job.savedIndices,
                 thumbnailPath = thumbnailPath ?: job.thumbnailPath,
             )
         }
@@ -97,6 +124,8 @@ class JobStore {
             job.status != JobStatus.RUNNING -> job
             job.savedCount > 0 -> job.copy(
                 status = JobStatus.DONE,
+                playlistEntries = if (job.failedCount == 0) emptyList() else job.playlistEntries,
+                savedIndices = if (job.failedCount == 0) emptySet() else job.savedIndices,
                 progress = null,
                 stage = null,
                 itemTitle = null,

@@ -15,7 +15,7 @@ object WifiAddress {
         return props.linkAddresses
             .map { it.address }
             .filterIsInstance<Inet4Address>()
-            .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            .firstOrNull { it.isSiteLocalAddress }
             ?.hostAddress
     }
 }

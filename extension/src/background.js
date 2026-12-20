@@ -2,10 +2,13 @@ import { parsePairing } from "./lib/pairing.js";
 import { MENU_JOBS, jobFromMenuId, sendJob } from "./lib/client.js";
 import { ERROR_TEXT, resultMessage } from "./lib/messages.js";
 import { targetUrl } from "./lib/target.js";
+import { SENDER_CHECK, SENDER_VERSION } from "./lib/sender.js";
 
 const PARENT_ID = "phonethis";
 const STORAGE_KEY = "pairing";
 const CONTEXTS = ["page", "link", "video", "audio"];
+
+void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
 async function createMenus() {
   await chrome.contextMenus.removeAll();
@@ -40,11 +43,20 @@ async function handleClick(info, tab) {
     return;
   }
   const result = await sendJob(pairing, { url, format: job.format, quality: job.quality, playlist: job.playlist });
-  await notify(resultMessage(result, job.label));
+  await notify(resultMessage(result, job.label, pairing.relay));
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (sender.id === chrome.runtime.id && message?.type === SENDER_CHECK) {
+    respond({ version: SENDER_VERSION });
+  }
+});
+
+chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   void createMenus().catch(console.error);
+  const { reopenOptions } = await chrome.storage.local.get("reopenOptions");
+  if (reopenOptions) await chrome.storage.local.remove("reopenOptions");
+  if (reason === "install" || reopenOptions) await chrome.runtime.openOptionsPage();
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {

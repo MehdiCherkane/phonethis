@@ -2,6 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { targetUrl } from "../src/lib/target.js";
 
+test("unsafe HTTP links are rejected without falling back to the page", () => {
+  for (const host of ["localhost", "nas.local", "router.home.arpa", "a.lan", "a.internal.",
+    "192.168.1.1", "127.1", "[::1]", "user:pass@example.com"]) {
+    assert.equal(targetUrl({ linkUrl: "https://" + host, pageUrl: "https://example.com" }, {}), null, host);
+  }
+});
+
 test("prefers an http(s) link under the cursor over the page", () => {
   assert.equal(
     targetUrl(

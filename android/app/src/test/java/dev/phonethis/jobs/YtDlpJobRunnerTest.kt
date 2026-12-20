@@ -79,6 +79,23 @@ class YtDlpJobRunnerTest {
         }
     }
 
+    @Test fun fallbackRetainsExistingPartialDownload() = runTest {
+        val workDir = Files.createTempDirectory("runner").toFile()
+        try {
+            val partial = File(workDir, "audio.webm.part").apply { writeText("partial") }
+            val runner = YtDlpJobRunner(
+                run = { args, _, _ ->
+                    if ("--extractor-args" in args) error("extraction failed")
+                    assertEquals("partial", partial.readText())
+                    File(workDir, "audio.mp3").writeText("complete")
+                },
+            )
+            assertEquals("audio.mp3", runner.download(mp3Request, workDir, {}).name)
+        } finally {
+            workDir.deleteRecursively()
+        }
+    }
+
     @Test fun failureAfterProgressDoesNotRetry() = runTest {
         val workDir = Files.createTempDirectory("runner").toFile()
         try {

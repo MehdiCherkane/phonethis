@@ -14,6 +14,7 @@ internal class YtDlpJobRunner(
         onProgress: (DownloadProgress) -> Unit,
         onStage: (DownloadStage) -> Unit = {},
     ): File {
+        val resuming = workDir.listFiles()?.isNotEmpty() == true
         var sawProgress = false
 
         suspend fun attempt(jsFreeYoutube: Boolean): File {
@@ -42,7 +43,7 @@ internal class YtDlpJobRunner(
         } catch (e: Exception) {
             if (sawProgress) throw e
         }
-        clearWorkDir(workDir)
+        if (!resuming) clearWorkDir(workDir)
         return attempt(jsFreeYoutube = false)
     }
 }
