@@ -2,10 +2,21 @@ import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
 import { getCache } from "@vercel/functions";
 import { randomUUID } from "node:crypto";
 
-async function read(path) {
-  const result = await get(path, { access: "private", useCache: false });
+export async function readBlob(path, fetchBlob = get) {
+  // Compressed JSON can carry a weak ETag, which never matches a conditional
+  // write. Read the original bytes so ifMatch protects the exact version read.
+  const result = await fetchBlob(path, {
+    access: "private",
+    useCache: false,
+    headers: { "accept-encoding": "identity" },
+  });
   if (!result) return null;
-  return { data: await new Response(result.stream).json(), etag: result.blob.etag };
+  const etag = result.blob.etag;
+  if (!etag || etag.startsWith("W/")) {
+    await result.stream.cancel();
+    throw new Error("Missing strong Blob ETag");
+  }
+  return { data: await new Response(result.stream).json(), etag };
 }
 
 async function write(path, value, options) {
@@ -24,7 +35,7 @@ async function reserve(id, phone) {
     await write(path, { phone }, { allowOverwrite: false, ttlDays: 1 });
     return true;
   } catch (error) {
-    const existing = await read(path);
+    const existing = await readBlob(path);
     if (!existing) throw error;
     return existing.data.phone === phone;
   }
@@ -33,7 +44,7 @@ async function reserve(id, phone) {
 async function transact(phone, change) {
   const path = "phones/" + phone + ".json";
   for (let attempt = 0; attempt < 6; attempt++) {
-    const file = await read(path);
+    const file = await readBlob(path);
     const state = file?.data ?? { devices: [], jobs: [], removed: [], recent: [], sends: [] };
     const { result, changed } = change(state);
     if (!changed) return result;
@@ -51,7 +62,7 @@ export const storage = {
   reserve,
   transact,
   async claimedPhone(id) {
-    return (await read("claims/" + id + ".json"))?.data.phone;
+    return (await readBlob("claims/" + id + ".json"))?.data.phone;
   },
   async cached(key) {
     return getCache().get(key).catch(() => null);

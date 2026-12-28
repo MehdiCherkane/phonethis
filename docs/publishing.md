@@ -21,9 +21,9 @@ The packager signs and verifies the release APK, packages the extension with its
 
 ## Public website and GitHub Releases
 
-[PhoneThis](https://phonethis.vercel.app/) runs in the Vercel project `phonethis`. The relay has its own project, `phonethis-relay`. The site uses a manual static deployment. Local edits and changes to GitHub's default branch do not update it automatically.
+[PhoneThis](https://phonethis.vercel.app/) runs in the Vercel project `phonethis`. The site uses a manual static deployment. Local edits and changes to GitHub's default branch do not update it automatically. The [Cloudflare relay](development.md#run-your-own-relay) deploys independently. The separate Vercel project `phonethis-relay` serves only the compatibility bridge.
 
-[Release v0.2.0](https://github.com/MehdiCherkane/phonethis/releases/tag/v0.2.0) uses a dedicated source tag. Use that tag to get the Android and extension source matching the downloads. Android's license and dependency references are in [android/NOTICE.md](../android/NOTICE.md).
+[Release v0.3.0](https://github.com/MehdiCherkane/phonethis/releases/tag/v0.3.0) uses the [v0.3.0 source tag](https://github.com/MehdiCherkane/phonethis/tree/v0.3.0) for the Android app and extension. Android's license and dependency references are in [android/NOTICE.md](../android/NOTICE.md).
 
 For a new release, publish reviewed source under the matching version tag and attach `PhoneThis.apk`, `PhoneThis-extension.zip`, `release.json`, `PhoneThis-dependency-sources.zip` and `SHA256SUMS.txt` to the release. Recheck dependency sources against the build. Verify the public release before updating the site. Set `VERCEL_SCOPE` to the Vercel team slug that owns the website. From the project root run
 

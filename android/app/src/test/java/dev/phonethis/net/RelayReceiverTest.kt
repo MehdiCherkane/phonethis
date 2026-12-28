@@ -2,6 +2,7 @@ package dev.phonethis.net
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -16,12 +17,13 @@ import java.net.UnknownHostException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RelayReceiverTest {
+    private val signals = MutableSharedFlow<RelaySignal>()
     private val visible = MutableStateFlow(true)
     private val router = RequestRouter("test", enqueue = { true })
 
     @Test fun retryNowKeepsPendingAcknowledgementAndRestoresConnection() = runTest {
         val acks = mutableListOf<String>()
-        val receiver = RelayReceiver("test", router, { "saved" }, {}, visible, request = { _, _, body ->
+        val receiver = RelayReceiver("test", router, { "saved" }, {}, visible, signals = signals, request = { _, _, body ->
             acks += body.optString("ack")
             if (acks.size == 1) throw SocketTimeoutException()
             JSONObject()
@@ -38,34 +40,38 @@ class RelayReceiverTest {
         assertEquals("Relay connected", status)
         assertNull(retry)
         assertEquals(listOf("saved", "saved"), acks)
-        advanceTimeBy(1_000)
+        signals.emit(RelaySignal.READY)
         runCurrent()
         assertEquals(listOf("saved", "saved", ""), acks)
     }
 
-    @Test fun shortForegroundBurstReturnsToIdlePolling() = runTest {
+    @Test fun connectedSocketWakesImmediatelyAndOnlyPollsOnDisconnect() = runTest {
         var polls = 0
-        val receiver = RelayReceiver("test", router, { null }, {}, visible, request = { _, _, _ ->
+        val receiver = RelayReceiver("test", router, { null }, {}, visible, signals = signals, request = { _, _, _ ->
             polls++
             JSONObject()
         })
         backgroundScope.launch { receiver.run { _, _ -> } }
-        advanceTimeBy(21_500)
-        assertEquals(21, polls)
+        runCurrent()
+        signals.emit(RelaySignal.READY)
+        advanceTimeBy(120_000)
+        assertEquals(2, polls)
+        signals.emit(RelaySignal.READY)
+        runCurrent()
+        assertEquals(3, polls)
         visible.value = false
-        advanceTimeBy(8_000)
-        assertEquals(22, polls)
+        signals.emit(RelaySignal.DISCONNECTED)
+        advanceTimeBy(8_001)
+        assertEquals(5, polls)
         visible.value = true
         runCurrent()
-        assertEquals(23, polls)
-        advanceTimeBy(1_001)
-        assertEquals(24, polls)
+        assertEquals(6, polls)
     }
 
     @Test fun pollingRecoversAutomaticallyAndWakesOnReturn() = runTest {
         visible.value = false
         var calls = 0
-        val receiver = RelayReceiver("test", router, { null }, {}, visible, request = { _, _, body ->
+        val receiver = RelayReceiver("test", router, { null }, {}, visible, signals = signals, request = { _, _, body ->
             assertEquals(0, body.length())
             calls++
             if (calls <= 2) throw UnknownHostException()
@@ -85,7 +91,7 @@ class RelayReceiverTest {
 
     @Test fun showsHttpStatusAndBacksOffWhenBusy() = runTest {
         var calls = 0
-        val receiver = RelayReceiver("test", router, { null }, {}, visible, request = { _, _, _ ->
+        val receiver = RelayReceiver("test", router, { null }, {}, visible, signals = signals, request = { _, _, _ ->
             calls++
             throw RelayHttpError(429)
         })

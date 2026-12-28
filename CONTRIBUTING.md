@@ -31,7 +31,8 @@ Run commands from the repository root.
 | --- | --- |
 | Android | `cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug` |
 | Extension | `cd extension && node --test` |
-| Relay | `cd relay && npm ci && npm test` |
+| Worker and WebSockets | `cd relay/cloudflare && npm ci && npm test && npm run build` |
+| Shared queue and previous relay | `cd relay && npm ci && npm test` |
 | Website | Preview locally and check desktop, mobile, keyboard navigation, the demo and the installation dialog. |
 | Documentation | Check relative links and read the rendered Markdown on GitHub. |
 

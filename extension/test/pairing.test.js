@@ -37,8 +37,8 @@ test("rejects retired codes, non-private hosts, malformed keys and arbitrary por
 test("relay codes grant access only to the production relay", () => {
   const pairing = parsePairing(` relay#${TOKEN.toUpperCase()}\n`);
   assert.equal(formatPairing(pairing), `relay#${TOKEN}`);
-  assert.equal(pairing.originPattern, "https://phonethis-relay.vercel.app/*");
-  assert.equal(pairing.baseUrl, "https://phonethis-relay.vercel.app/api");
+  assert.equal(pairing.originPattern, "https://phonethis-relay.mehdicherkane538.workers.dev/*");
+  assert.equal(pairing.baseUrl, "https://phonethis-relay.mehdicherkane538.workers.dev/api");
   assert.equal(parsePairing(`relay#${TOKEN}0`), null);
   assert.equal(parsePairing(`relay.evil.example#${TOKEN}`), null);
 });

@@ -10,6 +10,6 @@
 
 The root license covers the original work listed above. Third-party packages and assets retain their own terms. The extension includes the font licenses in its [fonts directory](../extension/fonts/).
 
-The [v0.2.0 release](https://github.com/MehdiCherkane/phonethis/releases/tag/v0.2.0) includes the signed Android APK, extension ZIP, checksums and a companion archive of dependency sources. The matching [Android source](https://github.com/MehdiCherkane/phonethis/tree/v0.2.0/android) includes the build scripts and dependency versions.
+The [v0.3.0 release](https://github.com/MehdiCherkane/phonethis/releases/tag/v0.3.0) includes the signed Android APK, extension ZIP, checksums and a companion archive of dependency sources. The matching [Android source](https://github.com/MehdiCherkane/phonethis/tree/v0.3.0/android) includes the build scripts and dependency versions.
 
 The software licenses do not grant permission to download or redistribute someone else’s media.

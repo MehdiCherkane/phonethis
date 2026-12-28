@@ -40,6 +40,8 @@ Keep the receiver on for these controls. Turning it off marks running and queued
 
 ## Updates
 
+Existing QR pairings continue to work through the Cloudflare migration. Update Android in place to enable WebSocket notifications. The previous extension can keep sending links. Updating the extension lets it contact Cloudflare directly. Keep both apps’ stored data and skip the pairing steps.
+
 Download both files from the [latest release](https://github.com/MehdiCherkane/phonethis/releases/latest). Install the new signed APK over your release build. A debug build may use a different key. Preserve your data before switching installations.
 
 For the extension, extract the new ZIP, replace the files in the same folder, then click **Reload** on the extension management page. Keeping the same location helps preserve the extension identity and pairing.

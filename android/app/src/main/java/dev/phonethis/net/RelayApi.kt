@@ -10,6 +10,8 @@ import java.net.URL
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
+internal const val RELAY_HOST = "phonethis-relay.mehdicherkane538.workers.dev"
+
 internal class RelayHttpError(val status: Int) : IOException("Relay returned HTTP $status")
 
 internal fun connectionProblem(error: IOException): String = when (error) {
@@ -36,7 +38,7 @@ class RelayError(val code: String) : IllegalStateException(
 
 internal suspend fun relayRequest(path: String, token: String, body: JSONObject? = JSONObject()): JSONObject =
     withContext(Dispatchers.IO) {
-        val connection = URL("https://phonethis-relay.vercel.app/api/$path").openConnection() as HttpURLConnection
+        val connection = URL("https://$RELAY_HOST/api/$path").openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 10_000

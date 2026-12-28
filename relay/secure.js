@@ -2,21 +2,10 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { ipAddress } from "@vercel/functions";
 import { storage } from "./storage.js";
 
-const lifetime = 86_400_000;
-const devicePattern = /^[\w-]{22}$/;
-const secretPattern = /^[a-f0-9]{64}$/;
-const jobPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
-
-class RelayError extends Error {
-  constructor(status, code) {
-    super(code);
-    this.status = status;
-  }
-}
-
-function requireValid(condition, status = 400, code = "invalid_request") {
-  if (!condition) throw new RelayError(status, code);
-}
+import {
+  lifetime, devicePattern, secretPattern, RelayError, requireValid, readOnly,
+  addDevice, findDevice, remove, send, receiveHead,
+} from "./queue.js";
 
 // Purpose separation prevents a QR ticket or status token being used to send or read jobs.
 function sign(purpose, value) {
@@ -39,76 +28,21 @@ function validSession(token, purpose, now) {
   return { id, expiry: Number(expiry) };
 }
 
-function readOnly(result) {
-  return { result, changed: false };
-}
-
-function commit(result = {}) {
-  return { result, changed: true };
-}
-
-function findDevice(state, id) {
-  const device = state.devices.find(item => item.id === id);
-  requireValid(device, 401, "unpaired");
-  return device;
-}
-
 async function claim(store, token, body, now) {
   const { id, expiry } = validSession(body.ticket, "claim", now);
   requireValid(typeof token === "string" && secretPattern.test(token), 401, "unauthorized");
   const phone = createHash("sha256").update(token).digest("hex");
   requireValid(await store.reserve(id, phone), 409, "already_used");
-  await store.transact(phone, state => {
-    if (state.devices.some(item => item.id === id)) return readOnly();
-    requireValid(!state.removed.some(item => item.id === id), 409, "already_used");
-    requireValid(state.devices.length < 12, 409, "device_limit");
-    state.devices.push({ id, expiry });
-    return commit();
-  });
+  await store.transact(phone, state => addDevice(state, id, expiry));
   await store.cache("pair:" + id, phone, 120);
   return { receiver: sign("receiver", phone), id };
 }
 
-function remove(state, id, now) {
-  const device = state.devices.find(item => item.id === id);
-  if (!device) return readOnly({});
-  state.devices = state.devices.filter(item => item.id !== id);
-  state.jobs = state.jobs.filter(item => item.device !== id);
-  state.removed = state.removed.filter(item => item.expiry > now);
-  if (device.expiry > now) state.removed.push(device);
-  return commit();
-}
-
-function send(state, device, body, now) {
-  findDevice(state, device);
-  const { id, iv, ciphertext } = body;
-  requireValid(typeof id === "string" && jobPattern.test(id));
-  requireValid(typeof iv === "string" && /^[\w-]{16}$/.test(iv));
-  requireValid(typeof ciphertext === "string" && /^[\w-]{24,11000}$/.test(ciphertext));
-  state.jobs = state.jobs.filter(job => job.expires > now);
-  if (state.jobs.some(job => job.id === id) || state.recent.includes(id)) return readOnly({});
-  state.sends = state.sends.filter(time => time > now - 60_000);
-  requireValid(state.sends.length < 30, 429, "rate_limited");
-  requireValid(state.jobs.length < 20, 429, "queue_full");
-  state.sends.push(now);
-  state.jobs.push({ id, device, iv, ciphertext, expires: now + lifetime });
-  return commit();
-}
-
 async function receive(store, phone, ack, now) {
-  requireValid(ack === undefined || (typeof ack === "string" && jobPattern.test(ack)));
   const generation = await store.cached("wake:" + phone) || "initial";
   const key = "empty:" + phone + ":" + generation;
-  if (!ack && await store.cached(key)) return { job: null };
-  const result = await store.transact(phone, state => {
-    const before = state.jobs.length;
-    if (ack && state.jobs[0]?.id === ack) {
-      state.jobs.shift();
-      state.recent = [...state.recent.slice(-63), ack];
-    }
-    state.jobs = state.jobs.filter(job => job.expires > now);
-    return { result: { job: state.jobs[0] ?? null }, changed: before !== state.jobs.length };
-  });
+  if (ack === undefined && await store.cached(key)) return { job: null };
+  const result = await store.transact(phone, state => receiveHead(state, ack, now));
   if (!result.job) await store.cache(key, true, 900);
   return result;
 }

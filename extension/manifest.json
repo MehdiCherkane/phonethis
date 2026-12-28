@@ -2,10 +2,10 @@
   "manifest_version": 3,
   "minimum_chrome_version": "102",
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src https://phonethis-relay.vercel.app http://*:8765"
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src https://phonethis-relay.mehdicherkane538.workers.dev http://*:8765"
   },
   "name": "PhoneThis",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Send a video link to your phone to download over Wi-Fi or the internet.",
   "permissions": [
     "contextMenus",
@@ -13,7 +13,7 @@
     "notifications"
   ],
   "host_permissions": [
-    "https://phonethis-relay.vercel.app/*"
+    "https://phonethis-relay.mehdicherkane538.workers.dev/*"
   ],
   "optional_host_permissions": ["http://*/*"],
   "icons": {

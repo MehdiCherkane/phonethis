@@ -1,5 +1,7 @@
+import { parseJob } from "../queue.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import { put, BlobPreconditionFailedError } from "@vercel/blob";
+import { readBlob } from "../storage.js";
 import { getCache } from "@vercel/functions";
 import { secureHandler } from "../secure.js";
 
@@ -13,22 +15,13 @@ function authorized(token) {
   return timingSafeEqual(createHash("sha256").update(token).digest(), Buffer.from(expected, "hex"));
 }
 
-function parseJob({ url, format, quality, playlist = false }) {
-  if (typeof url !== "string" || url.length > 2048 || !/^https?:\/\//.test(url) ||
-      /[\s\p{Cc}\\]/u.test(url) || !URL.canParse(url)) return null;
-  if (typeof playlist !== "boolean") return null;
-  const valid = (format === "mp3" && quality === "best") ||
-    (format === "mp4" && ["best", "1080", "720"].includes(quality));
-  return valid ? { url, format, quality, playlist } : null;
-}
-
 async function updateQueue(job, ack) {
   const cache = getCache();
   if (!job && !ack && await cache.get(emptyKey)) return { job: null };
 
   for (let attempt = 0; attempt < 5; attempt++) {
-    const file = await get(queuePath, { access: "private", useCache: false });
-    const saved = file ? await new Response(file.stream).json() : [];
+    const file = await readBlob(queuePath);
+    const saved = file?.data ?? [];
     const pending = saved.filter(item => item.expires > Date.now() && item.id !== ack);
     if (job && pending.length >= 20) return { error: "queue_full" };
     const changed = job || pending.length !== saved.length;
@@ -39,7 +32,7 @@ async function updateQueue(job, ack) {
           access: "private",
           addRandomSuffix: false,
           allowOverwrite: Boolean(file),
-          ifMatch: file?.blob.etag,
+          ifMatch: file?.etag,
           contentType: "application/json",
         });
       } catch (error) {

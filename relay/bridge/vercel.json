@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:action(start|claim|pair-status|send|receive|remove|check|devices|disconnect|ping|enqueue|poll)",
+      "destination": "https://phonethis-relay.mehdicherkane538.workers.dev/api/:action"
+    }
+  ]
+}

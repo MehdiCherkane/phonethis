@@ -61,7 +61,7 @@ test("options detect a stale sender and a reloaded sender accepts the saved QR p
   };
   chrome.contextMenus.onClicked.dispatch({ menuItemId: "phonethis-mp3", linkUrl: "https://example.com/video" }, {});
   assert.equal(await notification, "Queued for phone: Audio (MP3)");
-  assert.equal(posted.url, "https://phonethis-relay.vercel.app/api/send");
+  assert.equal(posted.url, "https://phonethis-relay.mehdicherkane538.workers.dev/api/send");
   assert.equal(posted.options.headers["X-Auth-Token"], stored.pairing.token);
   assert.ok(JSON.parse(posted.options.body).ciphertext);
   assert.ok(!posted.options.body.includes("https://example.com"));

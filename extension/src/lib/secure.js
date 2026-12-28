@@ -1,4 +1,4 @@
-export const relayOrigin = "https://phonethis-relay.vercel.app";
+export const relayOrigin = "https://phonethis-relay.mehdicherkane538.workers.dev";
 
 function encodeBytes(bytes) {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");

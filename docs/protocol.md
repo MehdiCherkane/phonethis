@@ -4,7 +4,7 @@ Contract between the PhoneThis Android receiver and the PhoneThis browser extens
 
 ## Encrypted internet relay
 
-Deploy the contents of `relay/` as a Vercel project with private Blob storage, its `BLOB_READ_WRITE_TOKEN`, and a persistent random 32-byte `PAIRING_SECRET` encoded as hex. Changing the secret invalidates signed credentials. Clients use HTTPS JSON POSTs to `https://phonethis-relay.vercel.app/api`. Credentials travel in `X-Auth-Token`.
+The hosted relay runs on Cloudflare Workers at `https://phonethis-relay.mehdicherkane538.workers.dev/api`. Use HTTPS JSON POSTs unless a different method is specified. Send credentials in `X-Auth-Token` and disable redirects. The [development guide](development.md#run-your-own-relay) covers self-hosting.
 
 1. The extension calls `/start`, keeps the status token private and displays `pt2:<ticket>:<key>`. The ticket identifies a computer and expires in two minutes. The extension creates the 32-byte AES key locally and shares it with Android through the QR image. Keep the QR private.
 2. Android imports the key into Android Keystore and calls `/claim` with the ticket and its own random installation credential. A create-only record binds the ticket to the first phone. Retrying a claim from that phone is idempotent. The receiver credential authorizes `/receive`, `/devices` and `/remove`.
@@ -12,11 +12,21 @@ Deploy the contents of `relay/` as a Vercel project with private Blob storage, i
 4. The extension encrypts the JSON job using AES-256-GCM with a fresh 12-byte IV, 128-bit tag and UTF-8 additional data `pt2:<computer ID>:<job UUID>`. It sends the UUID, IV and ciphertext with appended tag. Binary values use unpadded base64url. The relay sees routing metadata, size and timing. Android authenticates the ciphertext before validating the job with the LAN request parser.
 5. `/receive` accepts an optional `ack` UUID. Acknowledging the queue head removes it and returns the next job. The phone defers acknowledgement while its local queue is full. The relay remembers the last 64 acknowledgements for duplicate suppression.
 
-Private Blob records use conditional writes per phone. Expired messages are pruned on access. Each phone supports 12 computers, 20 pending jobs and 30 accepted sends per minute. Anonymous setup has a best-effort 12-request per IP per minute limit using instance counters and regional cache. Other requests have an instance-local 180-request per IP per minute limit. These limits and Vercel quotas are independent.
+One SQLite-backed Durable Object serializes each phone’s queue changes. Separate objects reserve QR tickets. Each phone supports 12 computers, 20 pending jobs and 30 accepted sends per minute. Pending jobs expire after 24 hours and are pruned on access. The Worker applies best-effort per-IP limits of 12 setup requests and 180 other requests per minute. Hosting quotas apply separately.
+
+### WebSocket notifications
+
+Android v0.3.0 opens `wss://phonethis-relay.mehdicherkane538.workers.dev/api/listen` with a receiver credential in the upgrade request header. The relay registers the socket before sending the text frame `ready`. After committing a new job it sends `pending`. Both signals tell the phone to read the queue. All job data and acknowledgements travel over the existing HTTPS API. Client application messages close the socket.
+
+The receiver drains the queue on startup, on either signal and when brought to the foreground. It checks every five minutes while connected as a safeguard against missed notifications. On disconnect it retries with exponential backoff and jitter. Until the socket recovers, idle checks run every two seconds in the foreground or eight seconds in the background. The receiver keeps the last accepted ID across restarts.
+
+### Compatibility with v0.2.0
+
+The [Vercel bridge](../relay/bridge/vercel.json) forwards the original HTTPS API to the same Worker. Old clients can still poll. The migration copied active device records, unexpired jobs, recent acknowledgements and SHA-256 fingerprints of the old receiver and sender credentials. The original signing key stayed on Vercel. The Worker checks imported fingerprints against the appropriate phone or active device. Revoking a computer invalidates its sender credential. New credentials use the Worker’s own signing secret. The relay never needs the QR encryption key.
 
 ## Original personal relay
 
-The personal deployment at `https://phonethis-relay.vercel.app/api` accepts `relay#<32 hex digits>` pairing codes. Send only the hex token in `X-Auth-Token`. Deploy from `relay/` with a private Vercel Blob store connected via `BLOB_READ_WRITE_TOKEN` and set `RELAY_TOKEN_SHA256` to the lowercase SHA-256 hex digest of the lowercase token text without whitespace or prefix.
+The same Worker supports the original `relay#<32 hex digits>` pairing code. Send only the lowercase hex token in `X-Auth-Token`. This mode uses a separate personal queue and supports the same WebSocket signals. The relay can read links sent in this mode.
 
 - `GET /ping` tests relay credentials. The phone can be offline.
 - `POST /enqueue` uses the LAN job format. Success means queued at the relay. The private queue stores URLs and download options, capped at 20 jobs. Jobs expire after 24 hours and are pruned on the next queue access.

@@ -31,3 +31,8 @@ __pycache__/
 *.apk
 *.aab
 .DS_Store
+
+# Cloudflare local secrets, state and build output
+.dev.vars*
+.cloudflare/
+/relay/cloudflare/dist/
