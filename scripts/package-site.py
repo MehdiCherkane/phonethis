@@ -27,6 +27,10 @@ if not sdk:
 tools = Path(sdk) / 'build-tools/36.0.0'
 manifest = json.loads((extension / 'manifest.json').read_text())
 metadata, = json.loads((release / 'output-metadata.json').read_text())['elements']
+if manifest['version'] != metadata['versionName'] or not re.fullmatch(
+        r'(?:0|[1-9][0-9]{0,4})(?:[.](?:0|[1-9][0-9]{0,4})){2}', manifest['version']
+) or any(int(n) > 65535 for n in manifest['version'].split('.')):
+    raise SystemExit('Android and extension must use the same numeric x.y.z release version.')
 unsigned = release / metadata['outputFile']
 if not unsigned.name.endswith('-unsigned.apk') or not unsigned.is_file():
     raise SystemExit('Build the unsigned Android release before packaging.')

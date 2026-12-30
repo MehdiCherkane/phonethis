@@ -40,11 +40,22 @@ Keep the receiver on for these controls. Turning it off marks running and queued
 
 ## Updates
 
-Existing QR pairings continue to work through the Cloudflare migration. Update Android in place to enable WebSocket notifications. The previous extension can keep sending links. Updating the extension lets it contact Cloudflare directly. Keep both apps’ stored data and skip the pairing steps.
+### First upgrade from v0.3.0 or earlier
 
-Download both files from the [latest release](https://github.com/MehdiCherkane/phonethis/releases/latest). Install the new signed APK over your release build. A debug build may use a different key. Preserve your data before switching installations.
+Get both files from the [latest stable release](https://github.com/MehdiCherkane/phonethis/releases/latest). Install the signed APK over your current release and open PhoneThis once. Extract the extension ZIP into the **same folder** as before, replacing the old files. Go to `brave://extensions` or `chrome://extensions`, keep **Developer mode** on and click **Reload** on PhoneThis. Keep both installed to preserve your pairing. Debug APKs and releases signed with other keys cannot update each other.
 
-For the extension, extract the new ZIP, replace the files in the same folder, then click **Reload** on the extension management page. Keeping the same location helps preserve the extension identity and pairing.
+### Android from v0.3.1
+
+Open **Settings → App updates**. The app checks GitHub roughly daily, even with the receiver off. Android may delay checks to save battery or wait for connectivity. You can **Check for updates** at any time.
+
+- **Download automatically** uses unmetered Wi-Fi by default. Turn it off to choose when to download. **Download now** can use mobile data.
+- **Update now** installs the verified APK. Finish queued and paused downloads and turn off **Ready to receive** first. Android may ask you to allow installs from PhoneThis and confirm the update. You can revoke install access in Android settings.
+- **Install automatically** is optional on Android 12 and newer. It requires automatic downloads and permission to install updates. PhoneThis waits until it is in the background with the receiver off. If Android requires confirmation, return to **App updates** to continue. Canceling an installation leaves the current app installed.
+- Turn **Ready to receive** back on after updating. The app keeps saved files and pairing data. The in-memory queue resets.
+
+### Brave and Chrome from v0.3.1
+
+The extension checks GitHub daily and displays **NEW** on its icon when an update is available. Click the notification or open PhoneThis settings. **Check for updates** runs the check immediately. Keep **Developer mode** on. Download the ZIP, replace the files in the same folder, then click **Reload after replacing files**. If the settings page closed, use the reload arrow on the browser's extensions page. Unpacked extensions cannot replace their own files.
 
 ## Troubleshooting
 

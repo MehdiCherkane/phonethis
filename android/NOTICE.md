@@ -6,7 +6,7 @@ PhoneThis for Android is free software. You may redistribute and modify it under
 
 This grant applies to the original PhoneThis Android app code. Third-party components remain under their own terms. It does not set terms for the browser extension, website or relay.
 
-## Building version 0.3.0
+## Building this version
 
 Use JDK 21, Android SDK platform 36 and Android build-tools 36. Set `ANDROID_HOME` to the SDK directory. In this directory run
 
@@ -20,7 +20,7 @@ The [Android source](app/src/main/) and build scripts are in this directory. Dep
 
 ## Third-party software
 
-The [release downloads](https://github.com/MehdiCherkane/phonethis/releases/tag/v0.3.0) include a companion archive containing downloader source, native build materials and the OkHttp and Okio sources. The app uses the published library artifacts without patching them.
+The [release downloads](https://github.com/MehdiCherkane/phonethis/releases/latest) include a companion archive containing downloader source, native build materials and the OkHttp and Okio sources. The app uses the published library artifacts without patching them.
 
 - [youtubedl-android](https://github.com/yausername/youtubedl-android/tree/0.18.1) library, common and FFmpeg modules 0.18.1, [GPLv3](LICENSE). See the upstream [FFmpeg](https://github.com/yausername/youtubedl-android/blob/0.18.1/BUILD_FFMPEG.md) and [Python](https://github.com/yausername/youtubedl-android/blob/0.18.1/BUILD_PYTHON.md) build instructions.
 - [FFmpeg 7.1.1](https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz) and [Termux native package recipes](https://github.com/termux/termux-packages/tree/de5f604e60ba4a9d0d989c8d56e0c307fe6e3a0c/packages/ffmpeg) for this version. FFmpeg in this build is GPL-enabled. The Termux tree contains patches, source URLs and versions for native dependencies. The upstream binary release does not specify the exact Termux tree commit.

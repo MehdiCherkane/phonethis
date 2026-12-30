@@ -20,8 +20,8 @@ version = metadata["PhoneThis.apk"]["version"]
 if not re.fullmatch(r"\d+\.\d+\.\d+", version):
     raise SystemExit("Expected a numeric release version")
 repo = "https://github.com/MehdiCherkane/phonethis"
-source = f"{repo}/tree/v{version}/android"
-assets = f"{repo}/releases/download/v{version}"
+latest = f"{repo}/releases/latest"
+assets = f"{latest}/download"
 for name in ("PhoneThis.apk", "PhoneThis-extension.zip"):
     with (downloads / name).open("rb") as file:
         digest = hashlib.file_digest(file, "sha256").hexdigest()
@@ -37,9 +37,12 @@ for filename in ("index.html", "privacy.html"):
     if filename == "index.html":
         if html.count(f'{assets}/PhoneThis.apk') != 2 or html.count(f'{assets}/PhoneThis-extension.zip') != 3:
             raise SystemExit("Review download links after template changes")
-        html = html.replace('</span></small>', f'</span> · <a href="{source}">Android source</a></small>', 1)
-        if source not in html:
-            raise SystemExit("Missing Android source link")
+        # A static version or size would go stale on the next release. Each latest
+        # release includes the source archives for its own tag, even without JS.
+        html, count = re.subn('<span data-release>[^<]*</span>',
+                              f'<a href="{latest}">Latest release and source</a>', html)
+        if count != 1:
+            raise SystemExit("Missing latest release link")
     (dest / filename).write_text(html)
 
 for file in ("site.js", "style.css", "assets/phone.png", "assets/sunset.webp",
@@ -47,4 +50,4 @@ for file in ("site.js", "style.css", "assets/phone.png", "assets/sunset.webp",
              "assets/fonts/OFL-Inter.txt", "assets/fonts/OFL-SpaceGrotesk.txt"):
     (dest / file).parent.mkdir(parents=True, exist_ok=True)
     copyfile(site / file, dest / file)
-print(f"Site prepared for {repo}/releases/tag/v{version} in {dest}")
+print(f"Site prepared for {latest} in {dest}")

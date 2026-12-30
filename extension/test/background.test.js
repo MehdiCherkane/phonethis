@@ -25,6 +25,7 @@ test("options detect a stale sender and a reloaded sender accepts the saved QR p
   const chrome = globalThis.chrome = {
     runtime: {
       id: "extension-id",
+      getManifest: () => ({ version: "0.3.1" }),
       onInstalled: event(),
       onMessage: event(),
       async sendMessage(message) {
@@ -36,12 +37,13 @@ test("options detect a stale sender and a reloaded sender accepts the saved QR p
       getURL: path => path,
       openOptionsPage() { opened++; },
     },
-    action: { onClicked: event() },
+    action: { onClicked: event(), async setBadgeText() {} },
+    alarms: { onAlarm: event(), async get() { return {}; } },
     contextMenus: { onClicked: event(), async removeAll() {}, create() {} },
-    notifications: { create: ({ message }) => notify(message) },
+    notifications: { onClicked: event(), create: ({ message }) => notify(message) },
     storage: { local: {
       async setAccessLevel() {},
-      async get(key) { return { [key]: stored[key] }; },
+      async get(key) { return Array.isArray(key) ? { checkedAt: Date.now() } : { [key]: stored[key] }; },
       async remove(key) { delete stored[key]; },
     } },
   };

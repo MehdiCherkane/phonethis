@@ -3,6 +3,7 @@ import { MENU_JOBS, jobFromMenuId, sendJob } from "./lib/client.js";
 import { ERROR_TEXT, resultMessage } from "./lib/messages.js";
 import { targetUrl } from "./lib/target.js";
 import { SENDER_CHECK, SENDER_VERSION } from "./lib/sender.js";
+import { registerUpdates } from "./lib/updates.js";
 
 const PARENT_ID = "phonethis";
 const STORAGE_KEY = "pairing";
@@ -45,6 +46,8 @@ async function handleClick(info, tab) {
   const result = await sendJob(pairing, { url, format: job.format, quality: job.quality, playlist: job.playlist });
   await notify(resultMessage(result, job.label, pairing.relay));
 }
+
+registerUpdates();
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id === chrome.runtime.id && message?.type === SENDER_CHECK) {

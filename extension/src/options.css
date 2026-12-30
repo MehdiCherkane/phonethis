@@ -390,3 +390,45 @@ button:disabled {
     transition: none !important;
   }
 }
+
+.updates {
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.version-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.updates button, .updates a {
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 10px 12px;
+  font: 600 14px/20px "Inter", system-ui, sans-serif;
+}
+
+#check-update {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#check-update:hover { background: var(--ground); }
+#update-status:empty { display: none; }
+#update-status { color: var(--ink); font-weight: 600; }
+#update-guide .version-row { margin-top: 14px; justify-content: flex-start; }
+#download-update {
+  background: var(--brand);
+  color: var(--ink);
+  border-radius: var(--radius-field);
+  text-decoration: none;
+}
+#download-update:hover { background: var(--brand-hover); }

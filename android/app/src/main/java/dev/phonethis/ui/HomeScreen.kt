@@ -31,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -94,14 +96,16 @@ private enum class AppTab(val label: String, val icon: Int, val subtitle: String
 }
 
 @Composable
-fun HomeScreen() {
+fun HomeScreen(openUpdates: Boolean = false) {
     val context = LocalContext.current
-    val graph = (context.applicationContext as PhoneThisApp).graph
+    val app = context.applicationContext as PhoneThisApp
+    val graph = app.graph
+    val update by app.updates.state.collectAsStateWithLifecycle()
     val state by graph.receiverState.collectAsStateWithLifecycle()
     val relayCode by graph.relayCode.collectAsStateWithLifecycle()
     val jobs by graph.jobStore.jobs.collectAsStateWithLifecycle()
     val lastStartup by graph.lastStartup.collectAsStateWithLifecycle()
-    var selectedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var selectedIndex by rememberSaveable { mutableIntStateOf(if (openUpdates) AppTab.SETTINGS.ordinal else 0) }
     val selectedTab = AppTab.entries[selectedIndex]
 
     val startReceiver = {
@@ -131,6 +135,7 @@ fun HomeScreen() {
         bottomBar = {
             PhoneThisNavigationBar(
                 selectedIndex = selectedIndex,
+                updateAvailable = update.release != null,
                 onSelect = { selectedIndex = it },
             )
         },
@@ -166,7 +171,8 @@ fun HomeScreen() {
                     onReceiverToggle(true)
                 },
                 modifier = Modifier.padding(padding),
-                versionName = remember(context) { appVersion(context) },
+                updateAvailable = update.release != null,
+                unfinished = jobs.any { it.status == JobStatus.RUNNING || it.status == JobStatus.QUEUED || it.status == JobStatus.PAUSED },
             )
         }
     }
@@ -228,7 +234,7 @@ private fun PhoneThisHeader(tab: AppTab) {
 }
 
 @Composable
-private fun PhoneThisNavigationBar(selectedIndex: Int, onSelect: (Int) -> Unit) {
+private fun PhoneThisNavigationBar(selectedIndex: Int, updateAvailable: Boolean, onSelect: (Int) -> Unit) {
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         NavigationBar(
@@ -240,10 +246,14 @@ private fun PhoneThisNavigationBar(selectedIndex: Int, onSelect: (Int) -> Unit) 
                     selected = index == selectedIndex,
                     onClick = { onSelect(index) },
                     icon = {
-                        Icon(
-                            painter = painterResource(tab.icon),
-                            contentDescription = null,
-                        )
+                        BadgedBox(badge = {
+                            if (updateAvailable && tab == AppTab.SETTINGS) Badge()
+                        }) {
+                            Icon(
+                                painter = painterResource(tab.icon),
+                                contentDescription = null,
+                            )
+                        }
                     },
                     label = { Text(tab.label) },
                     colors = NavigationBarItemDefaults.colors(
@@ -959,8 +969,11 @@ private fun SettingsSection(
     pairedDevices: PairedDevices,
     startReceiving: () -> Unit,
     modifier: Modifier = Modifier,
-    versionName: String,
+    updateAvailable: Boolean,
+    unfinished: Boolean,
 ) {
+    // Keep the controls under the user's finger when a manual check finds an update.
+    val updatesFirst = rememberSaveable { updateAvailable }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -973,6 +986,7 @@ private fun SettingsSection(
             title = "Settings",
             subtitle = "Preferences and saved file locations",
         )
+        if (updatesFirst) SettingsCard { UpdateSettings(editable, unfinished) }
         SettingsCard {
             PairingSettings(relayCode, editable, pairedDevices, saveCode, startReceiving, resetLanKey)
         }
@@ -1013,29 +1027,7 @@ private fun SettingsSection(
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
-        Text(
-            text = "About",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        SettingsCard {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "PhoneThis",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    text = "Version $versionName",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Downloads and saves files on this phone.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        if (!updatesFirst) SettingsCard { UpdateSettings(editable, unfinished) }
     }
 }
 
@@ -1104,9 +1096,3 @@ private fun openSavedMedia(context: Context, job: DownloadJob) {
         Toast.makeText(context, "No app on this phone can play this file.", Toast.LENGTH_SHORT).show()
     }
 }
-
-private fun appVersion(context: Context): String =
-    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-        .getOrNull()
-        ?.takeIf { it.isNotBlank() }
-        ?: "0.1.0"

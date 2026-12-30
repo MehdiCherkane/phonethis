@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dev.phonethis.ui.HomeScreen
 import dev.phonethis.ui.PhoneThisTheme
+import dev.phonethis.updates.AppUpdates
 
 class MainActivity : ComponentActivity() {
     override fun onStart() {
@@ -16,7 +17,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        (application as PhoneThisApp).graph.visible.value = false
+        val app = application as PhoneThisApp
+        app.graph.visible.value = false
+        if (!isChangingConfigurations) app.updates.onBackground()
         super.onStop()
     }
 
@@ -28,7 +31,7 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             PhoneThisTheme {
-                HomeScreen()
+                HomeScreen(openUpdates = intent.action == AppUpdates.OPEN_UPDATES)
             }
         }
     }

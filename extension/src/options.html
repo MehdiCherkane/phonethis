@@ -46,6 +46,20 @@
           <button id="save-button" type="submit">Save &amp; test</button>
         </form>
       </details>
+      <footer class="updates">
+        <div class="version-row">
+          <span id="version"></span>
+          <button type="button" id="check-update">Check for updates</button>
+        </div>
+        <p class="tagline" id="update-status" role="status"></p>
+        <div id="update-guide" hidden>
+          <p class="tagline">Keep Developer mode on. Extract the ZIP into your current PhoneThis folder and replace the old files. Reload here to keep your pairing. Don’t remove the extension.</p>
+          <div class="version-row">
+            <a id="download-update" rel="noreferrer">Download ZIP</a>
+            <button type="button" class="secondary" id="apply-update">Reload after replacing files</button>
+          </div>
+        </div>
+      </footer>
     </main>
     <script type="module" src="options.js"></script>
   </body>

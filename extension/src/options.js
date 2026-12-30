@@ -1,3 +1,4 @@
+import { updateLink } from "./lib/updates.js";
 import { formatPairing, parsePairing } from "./lib/pairing.js";
 import { pingPhone } from "./lib/client.js";
 import { ERROR_TEXT, pingMessage } from "./lib/messages.js";
@@ -196,16 +197,19 @@ document.addEventListener("visibilitychange", () => {
 
 generate.addEventListener("click", () => begin(true));
 
-reload.addEventListener("click", async () => {
-  reload.disabled = true;
+reload.addEventListener("click", reloadExtension);
+byId("apply-update").addEventListener("click", reloadExtension);
+
+async function reloadExtension({ currentTarget: button }) {
+  button.disabled = true;
   try {
     await chrome.storage.local.set({ reopenOptions: true });
     chrome.runtime.reload();
   } catch {
     setStatus("Open the browser’s extensions page and click the reload arrow on PhoneThis.", "error");
-    reload.disabled = false;
+    button.disabled = false;
   }
-});
+}
 
 disconnect.addEventListener("click", async () => {
   disconnect.disabled = true;
@@ -269,3 +273,32 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 void init().catch(() => expired("Couldn’t load settings. Reopen PhoneThis."));
+
+const installed = chrome.runtime.getManifest().version;
+byId("version").textContent = "Version " + installed;
+const checkButton = byId("check-update");
+const updateStatus = byId("update-status");
+function renderRelease(version) {
+  const link = updateLink(version, installed);
+  byId("update-guide").hidden = !link;
+  if (link) byId("download-update").href = link;
+  updateStatus.textContent = link ? `Extension ${version} is available.` : "";
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.available) renderRelease(changes.available.newValue);
+});
+void chrome.storage.local.get("available").then(({ available }) => renderRelease(available));
+checkButton.addEventListener("click", async () => {
+  checkButton.disabled = true;
+  updateStatus.textContent = "Checking GitHub…";
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "check-release" });
+    if (!result || result.error) throw new Error();
+    renderRelease(result.available);
+    if (!result.available) updateStatus.textContent = "You’re up to date.";
+  } catch {
+    updateStatus.textContent = "Couldn’t check GitHub. Try again later.";
+  } finally {
+    checkButton.disabled = false;
+  }
+});
