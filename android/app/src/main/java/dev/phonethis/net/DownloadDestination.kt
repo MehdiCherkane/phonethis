@@ -3,10 +3,11 @@ package dev.phonethis.net
 import java.net.InetAddress
 import java.net.URI
 
+internal const val MAX_URL_LENGTH = 2048
 private val localNames = setOf("localhost", "local", "lan", "internal", "home.arpa")
 
 private fun websiteHost(url: String): String? {
-    if (url.length !in 1..2048 || url.any { it.isWhitespace() || it.isISOControl() }) return null
+    if (url.length !in 1..MAX_URL_LENGTH || url.any { it.isWhitespace() || it.isISOControl() }) return null
     val uri = try { URI(url) } catch (_: Exception) { return null }
     if (uri.scheme != "http" && uri.scheme != "https") return null
     if (uri.rawUserInfo != null || uri.port == 0 || uri.port > 65535) return null

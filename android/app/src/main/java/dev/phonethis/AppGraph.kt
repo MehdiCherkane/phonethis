@@ -43,6 +43,7 @@ class AppGraph(context: Context) {
     val jobStore = JobStore()
     val lastStartup = MutableStateFlow<StartupTiming?>(null)
     val visible = MutableStateFlow(false)
+    var downloadCacheReady = false
     var downloads: DownloadCoordinator? = null
     val receiverState = MutableStateFlow<ReceiverState>(ReceiverState.Stopped)
 }

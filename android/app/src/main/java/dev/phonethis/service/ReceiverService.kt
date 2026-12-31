@@ -33,8 +33,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -42,67 +46,96 @@ import java.net.BindException
 
 class ReceiverService : Service() {
     private val graph: AppGraph get() = (application as PhoneThisApp).graph
-    private var started = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var server: LanServer? = null
-    private var serviceScope: CoroutineScope? = null
-    private var wakeLockJob: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+    private var receiver: Job? = null
+    private var lastStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action != ACTION_START) return START_NOT_STICKY
-        if (started) return START_NOT_STICKY
-        started = true
-        graph.receiverState.value = ReceiverState.Starting
-        createChannel()
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            buildNotification("Starting receiver…"),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            } else {
-                0
-            },
-        )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        serviceScope = scope
-        startWakeLockObserver(scope)
+        val firstStart = lastStartId == 0
+        lastStartId = startId
+        if (intent?.action == ACTION_STOP) {
+            stopReceiving(ReceiverState.Stopped)
+            return START_NOT_STICKY
+        }
+        val startReceiver = intent?.action == ACTION_START && !receiving()
+        if (startReceiver) graph.receiverState.value = ReceiverState.Starting
+        if (firstStart) {
+            createChannel()
+            foreground()
+            observeWork()
+            prepareDownloads()
+        } else if (startReceiver) {
+            foreground()
+            graph.downloads?.let(::startReceiving)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun receiving() = when (graph.receiverState.value) {
+        ReceiverState.Starting, is ReceiverState.Ready -> true
+        else -> false
+    }
+
+    private fun foreground() {
+        val text = if (receiving()) "Starting receiver…" else "Downloading on this phone…"
+        val type = when {
+            !receiving() -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            Build.VERSION.SDK_INT >= 34 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            else -> 0
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(text), type)
+    }
+
+    private fun prepareDownloads() {
         scope.launch {
+            try {
+                val engine = YtDlpEngine(applicationContext) { graph.lastStartup.value = it }
+                engine.prepare()
+                val workRoot = File(cacheDir, "downloads")
+                // IDs restart with the process. Keep partials when a paused job restarts the service.
+                if (!graph.downloadCacheReady) {
+                    withContext(Dispatchers.IO) { workRoot.deleteRecursively() }
+                    graph.downloadCacheReady = true
+                }
+                launch { engine.keepWarm() }
+                val downloads = DownloadCoordinator(
+                    graph.jobStore, engine, MediaStoreSaver(applicationContext), workRoot, scope,
+                )
+                graph.downloads = downloads
+                if (receiving()) startReceiving(downloads)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = failureMessage(e)
+                graph.jobStore.failActive(message)
+                if (receiving()) graph.receiverState.value = ReceiverState.Error(message)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun startReceiving(downloads: DownloadCoordinator) {
+        receiver = scope.launch {
             try {
                 val relayCode = graph.relayCode.value
                 val ip = if (relayCode.isEmpty()) {
                     WifiAddress.currentIpv4(this@ReceiverService)
                         ?: throw StartupException("Connect to Wi-Fi or scan a pairing QR code in Settings.")
                 } else null
-                val engine = YtDlpEngine(applicationContext) { graph.lastStartup.value = it }
-                engine.prepare()
-                scope.launch { engine.keepWarm() }
-                val workRoot = File(cacheDir, "downloads")
-                // Job IDs restart with the process. Discard abandoned partials before reusing them.
-                if (graph.jobStore.jobs.value.isEmpty()) {
-                    withContext(Dispatchers.IO) { workRoot.deleteRecursively() }
-                }
-                val downloadCoordinator = DownloadCoordinator(
-                    graph.jobStore,
-                    engine,
-                    MediaStoreSaver(applicationContext),
-                    workRoot,
-                    scope,
-                )
-                graph.downloads = downloadCoordinator
                 val devices = graph.pairedDevices.takeIf { relayCode == PairedDevices.SECURE }
                 val token = when {
                     ip != null -> graph.lanKey
                     devices != null -> devices.receiver ?: throw StartupException("Pair a computer in Settings.")
                     else -> relayCode.substringAfter('#')
                 }
-                val router = RequestRouter(token, enqueue = downloadCoordinator::tryEnqueue)
+                val router = RequestRouter(token, enqueue = downloads::tryEnqueue)
                 if (ip != null) {
                     val lanServer = LanServer(ip, PairingCode.PORT, token, router)
-                    lanServer.start()
                     server = lanServer
+                    lanServer.start()
                     graph.receiverState.value = ReceiverState.Ready(PairingCode.format(ip, token = token), "On")
                     notify("Ready to receive · $ip:${PairingCode.PORT}")
                 } else {
@@ -125,60 +158,68 @@ class ReceiverService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                fail(e)
+                val message = when {
+                    e is StartupException -> e.message ?: FALLBACK_ERROR
+                    generateSequence<Throwable>(e) { it.cause }.any { it is BindException } -> PORT_IN_USE
+                    else -> failureMessage(e)
+                }
+                stopReceiving(ReceiverState.Error(message))
             }
         }
-        return START_NOT_STICKY
+    }
+
+    private fun stopReceiving(state: ReceiverState) {
+        receiver?.cancel()
+        receiver = null
+        server?.stop()
+        server = null
+        graph.downloads?.stopReceiving()
+        graph.receiverState.value = state
+        if (hasWork()) foreground() else stopSelfResult(lastStartId)
+    }
+
+    private fun hasWork() = graph.jobStore.jobs.value.any {
+        it.status == JobStatus.QUEUED || it.status == JobStatus.RUNNING
     }
 
     override fun onDestroy() {
         server?.stop()
-        server = null
         graph.downloads?.shutdown()
         graph.downloads = null
-        wakeLockJob?.cancel()
-        wakeLockJob = null
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
-        serviceScope?.cancel()
-        serviceScope = null
+        scope.cancel()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        started = false
-        val state = graph.receiverState.value
-        if (state is ReceiverState.Starting || state is ReceiverState.Ready) {
-            graph.receiverState.value = ReceiverState.Stopped
-        }
+        if (receiving()) graph.receiverState.value = ReceiverState.Stopped
         super.onDestroy()
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        graph.jobStore.failActive("Android stopped the download service. Tap Retry to continue.")
+        stopSelf()
+    }
+
     @SuppressLint("WakelockTimeout")
-    private fun startWakeLockObserver(scope: CoroutineScope) {
-        val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private fun observeWork() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PhoneThis:download").apply {
             setReferenceCounted(false)
         }
-        wakeLock = lock
-        wakeLockJob = scope.launch {
-            graph.jobStore.jobs.collectLatest { jobs ->
-                val active = jobs.any { it.status == JobStatus.QUEUED || it.status == JobStatus.RUNNING }
-                if (active) {
-                    if (!lock.isHeld) lock.acquire()
-                } else if (lock.isHeld) {
-                    lock.release()
+        scope.launch {
+            combine(graph.jobStore.jobs, graph.receiverState) { _, _ -> hasWork() to receiving() }
+                .distinctUntilChanged().collectLatest { (active, listening) ->
+                    if (active) {
+                        lock.acquire()
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            lock.release()
+                        }
+                    } else if (!listening) {
+                        // Allow a quick resume without keeping a background service for paused jobs.
+                        delay(5_000)
+                        if (!hasWork() && !receiving()) stopSelfResult(lastStartId)
+                    }
                 }
-            }
         }
-    }
-
-    private fun fail(e: Exception) {
-        val message = when {
-            e is StartupException -> e.message ?: FALLBACK_ERROR
-            generateSequence<Throwable>(e) { it.cause }.any { it is BindException } -> PORT_IN_USE
-            else -> failureMessage(e)
-        }
-        graph.receiverState.value = ReceiverState.Error(message)
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     private fun failureMessage(e: Exception): String {
@@ -217,6 +258,8 @@ class ReceiverService : Service() {
     private class StartupException(message: String) : Exception(message)
 
     companion object {
+        const val ACTION_DOWNLOAD = "dev.phonethis.action.DOWNLOAD"
+        const val ACTION_STOP = "dev.phonethis.action.STOP"
         const val ACTION_START = "dev.phonethis.action.START"
         const val NOTIFICATION_CHANNEL_ID = "receiver"
         const val NOTIFICATION_ID = 1

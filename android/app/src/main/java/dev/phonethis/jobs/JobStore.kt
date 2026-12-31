@@ -1,10 +1,15 @@
 package dev.phonethis.jobs
 
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class JobStore {
+    // The phone can queue work before the foreground service finishes starting.
+    private val queue = Channel<Long>(Channel.UNLIMITED)
+    internal val pending: ReceiveChannel<Long> get() = queue
     private val lock = Any()
     private var nextId = 1L
     private val _jobs = MutableStateFlow<List<DownloadJob>>(emptyList())
@@ -14,11 +19,12 @@ class JobStore {
         it.status == JobStatus.QUEUED || it.status == JobStatus.RUNNING || it.status == JobStatus.PAUSED
     }
 
-    fun enqueue(request: DownloadRequest, maxActive: Int): DownloadJob? = synchronized(lock) {
+    fun enqueue(request: DownloadRequest, maxActive: Int, fromPhone: Boolean = false): DownloadJob? = synchronized(lock) {
         val current = _jobs.value
         if (activeCount() >= maxActive) return null
-        val job = DownloadJob(id = nextId++, request = request, status = JobStatus.QUEUED)
+        val job = DownloadJob(id = nextId++, request = request, status = JobStatus.QUEUED, fromPhone = fromPhone)
         _jobs.value = current + job
+        queue.trySend(job.id)
         job
     }
 
@@ -39,6 +45,7 @@ class JobStore {
                 it.copy(status = JobStatus.QUEUED, error = null, failedCount = 0, itemIndex = null, itemTitle = null)
             }
         }
+        queue.trySend(id)
         true
     }
 
@@ -146,9 +153,9 @@ class JobStore {
         it.copy(status = JobStatus.FAILED, progress = null, stage = null, mediaUri = null, error = message)
     }
 
-    fun failActive(message: String) = synchronized(lock) {
+    fun failActive(message: String, receiverOnly: Boolean = false) = synchronized(lock) {
         _jobs.value = _jobs.value.map { job ->
-            if (job.status == JobStatus.QUEUED || job.status == JobStatus.RUNNING) {
+            if ((!receiverOnly || !job.fromPhone) && (job.status == JobStatus.QUEUED || job.status == JobStatus.RUNNING)) {
                 job.copy(status = JobStatus.FAILED, progress = null, stage = null, mediaUri = null, error = message)
             } else {
                 job

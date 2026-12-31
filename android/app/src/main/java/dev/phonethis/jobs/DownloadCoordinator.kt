@@ -4,7 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -20,8 +19,6 @@ class DownloadCoordinator(
     private val maxActive: Int = DEFAULT_MAX_ACTIVE,
     private val thumbnailDir: File = File(workRoot, "thumbnails"),
 ) {
-    private val pending = Channel<Long>(Channel.UNLIMITED)
-
     @Volatile
     private var stopped = false
 
@@ -30,7 +27,7 @@ class DownloadCoordinator(
     private var running: Job? = null
 
     private val worker: Job = scope.launch {
-        for (id in pending) {
+        for (id in store.pending) {
             val job = store.jobs.value.find { it.id == id && it.status == JobStatus.QUEUED } ?: continue
             store.markRunning(id)
             val task = launch(start = CoroutineStart.LAZY) { process(job) }
@@ -65,29 +62,19 @@ class DownloadCoordinator(
         return true
     }
 
-    fun requeue(id: Long): Boolean {
-        if (stopped || !store.requeue(id, maxActive)) return false
-        return schedule(id)
-    }
+    fun requeue(id: Long): Boolean = !stopped && store.requeue(id, maxActive)
 
-    fun tryEnqueue(request: DownloadRequest): Boolean {
-        if (stopped) return false
-        val job = store.enqueue(request, maxActive) ?: return false
-        return schedule(job.id)
-    }
+    fun tryEnqueue(request: DownloadRequest): Boolean = !stopped && store.enqueue(request, maxActive) != null
 
-    private fun schedule(id: Long): Boolean {
-        if (pending.trySend(id).isFailure) {
-            store.markFailed(id, STOPPED_MESSAGE)
-            return false
-        }
-        return true
+    fun stopReceiving() {
+        val receivedTask = running.takeIf { store.jobs.value.any { it.id == runningId && !it.fromPhone } }
+        store.failActive(STOPPED_MESSAGE, receiverOnly = true)
+        receivedTask?.cancel()
     }
 
     fun shutdown() {
         stopped = true
         worker.cancel()
-        pending.close()
         store.failActive(STOPPED_MESSAGE)
     }
 

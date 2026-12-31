@@ -1,6 +1,14 @@
 # Using PhoneThis
 
-[Install both apps and pair](../README.md#installation) · [Interactive demo](https://phonethis.vercel.app/#demo) · [Privacy](https://phonethis.vercel.app/privacy.html)
+[Install PhoneThis](../README.md#installation) · [Interactive demo](https://phonethis.vercel.app/#demo) · [Privacy](https://phonethis.vercel.app/privacy.html)
+
+## Download on your phone
+
+1. Copy a public video or audio link. In PhoneThis, open **Videos** for MP4 or **Audio** for MP3.
+2. Tap **Paste** or enter the link in the field. For video, choose **Best**, **1080p** or **720p**. Leave **Full playlist** off to download a single item.
+3. Tap **Download MP4** or **Download MP3**. Follow progress on the same tab and tap the finished card to play it.
+
+Phone downloads work with **Ready to receive** off. They use your phone’s internet connection and can use mobile data. The link goes straight to the downloader on your phone. No computer, relay or pairing is needed. Only download media you have permission to save.
 
 ## Choose a connection
 
@@ -30,7 +38,7 @@ For a playlist, choose a **Full playlist** option. Items are processed in order.
 | Retry | Tries a failed job again. |
 | Retry remaining | Continues a playlist without repeating items already saved. |
 
-Keep the receiver on for these controls. Turning it off marks running and queued jobs as failed. The queue lives in memory and partial files live in the app cache. Android can reclaim either.
+Links added on your phone keep downloading when the receiver is off. You can pause, resume and retry them at any time. For links sent from a computer, keep the receiver on. Turning it off marks running and queued computer downloads as failed. The queue lives in memory and partial files live in the app cache. Android can reclaim either.
 
 ## Remove access
 

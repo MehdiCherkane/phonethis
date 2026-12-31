@@ -57,6 +57,7 @@ data class DownloadJob(
     val failedCount: Int = 0,
     val playlistEntries: List<PlaylistEntry> = emptyList(),
     val savedIndices: Set<Int> = emptySet(),
+    val fromPhone: Boolean = false,
 ) {
     val canPause: Boolean
         get() = status == JobStatus.QUEUED || (status == JobStatus.RUNNING && when (stage) {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -125,7 +126,7 @@ fun HomeScreen(openUpdates: Boolean = false) {
                 startReceiver()
             }
         } else {
-            context.stopService(Intent(context, ReceiverService::class.java))
+            context.startService(Intent(context, ReceiverService::class.java).setAction(ReceiverService.ACTION_STOP))
         }
     }
 
@@ -141,18 +142,9 @@ fun HomeScreen(openUpdates: Boolean = false) {
         },
     ) { padding ->
         when (selectedTab) {
-            AppTab.VIDEOS -> DownloadsSection(
+            AppTab.VIDEOS, AppTab.AUDIO -> DownloadsSection(
                 tab = selectedTab,
-                format = OutputFormat.MP4,
-                state = state,
-                jobs = jobs,
-                remote = relayCode.isNotEmpty(),
-                onToggleReceiver = onReceiverToggle,
-                modifier = Modifier.padding(padding),
-            )
-            AppTab.AUDIO -> DownloadsSection(
-                tab = selectedTab,
-                format = OutputFormat.MP3,
+                format = if (selectedTab == AppTab.VIDEOS) OutputFormat.MP4 else OutputFormat.MP3,
                 state = state,
                 jobs = jobs,
                 remote = relayCode.isNotEmpty(),
@@ -280,6 +272,7 @@ private fun DownloadsSection(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val graph = (context.applicationContext as PhoneThisApp).graph
     val visibleJobs = jobs
         .filter { it.request.format == format }
         .sortedWith(
@@ -296,11 +289,13 @@ private fun DownloadsSection(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
             .padding(top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        LinkDownload(format)
         ReceiverCard(state = state, remote = remote, onToggleReceiver = onToggleReceiver)
         SectionHeading(
             title = tab.label,
@@ -313,11 +308,17 @@ private fun DownloadsSection(
             visibleJobs.forEach { job ->
                 DownloadCard(
                     job = job,
-                    receiverOn = state is ReceiverState.Ready,
+                    controlsEnabled = job.fromPhone || state is ReceiverState.Ready,
                     onOpen = { openSavedMedia(context, job) },
                     onControl = {
-                        val downloads = (context.applicationContext as PhoneThisApp).graph.downloads
-                        val changed = if (job.canPause) downloads?.pause(job.id) else downloads?.requeue(job.id)
+                        val changed = when {
+                            job.canPause -> graph.downloads?.pause(job.id) ?: graph.jobStore.pause(job.id)
+                            job.fromPhone -> {
+                                context.queueOnPhone { store, limit -> store.requeue(job.id, limit) }
+                                return@DownloadCard
+                            }
+                            else -> graph.downloads?.requeue(job.id)
+                        }
                         if (changed != true) {
                             val message = if (job.canRetry) "Queue full. Try again later." else "Download status changed."
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
@@ -580,9 +581,9 @@ private fun EmptyDownloads(format: OutputFormat) {
             )
             Text(
                 text = if (isAudio) {
-                    "Right-click a link in Brave and choose Send to phone → Audio (MP3)."
+                    "Paste a link above to save an MP3, or send audio from your computer."
                 } else {
-                    "Right-click a link in Brave and choose Send to phone → Video (720p), Video (1080p), or Video (Best)."
+                    "Paste a link above to save an MP4, or send a video from your computer."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -595,7 +596,7 @@ private fun EmptyDownloads(format: OutputFormat) {
 @Composable
 private fun DownloadCard(
     job: DownloadJob,
-    receiverOn: Boolean,
+    controlsEnabled: Boolean,
     onOpen: () -> Unit,
     onControl: () -> Unit,
 ) {
@@ -653,14 +654,14 @@ private fun DownloadCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (receiverOn) job.request.url else "Turn on Ready to receive first.",
+                            text = if (controlsEnabled) job.request.url else "Turn on Ready to receive first.",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        OutlinedButton(onClick = onControl, enabled = receiverOn) {
+                        OutlinedButton(onClick = onControl, enabled = controlsEnabled) {
                             Text(action)
                         }
                     }

@@ -31,7 +31,7 @@
 
 ## Installation
 
-You’ll need both downloads. The extension runs on your computer and the app runs on your phone. You can [verify the files with SHA-256](https://github.com/MehdiCherkane/phonethis/releases/latest/download/SHA256SUMS.txt).
+Install the Android app to download on your phone. The browser extension is optional and lets you send links from a computer. You can [verify the files with SHA-256](https://github.com/MehdiCherkane/phonethis/releases/latest/download/SHA256SUMS.txt).
 
 **Updating from v0.3.0 or earlier?** Install the APK over the existing release. Replace the extension files in their current folder and click **Reload** on the extensions page. Your pairing stays in place. Starting with v0.3.1, Android can download updates on Wi-Fi and install them with your permission. The extension alerts you when a new ZIP is available. [Read the update guide](docs/guide.md#updates).
 
@@ -39,16 +39,16 @@ You’ll need both downloads. The extension runs on your computer and the app ru
 
 1. On a phone running **Android 10 or newer** (64-bit ARM or x86), download [PhoneThis.apk](https://github.com/MehdiCherkane/phonethis/releases/latest/download/PhoneThis.apk).
 2. Open the APK from Downloads. If Android asks, allow installation from this source only if you trust it. Tap **Install**. You can turn the permission off again afterward.
-3. Open **PhoneThis → Settings**. Leave the receiver off until you pair.
+3. Open **Videos** for MP4 or **Audio** for MP3. Tap **Paste** or enter a link, then tap **Download MP4** or **Download MP3**. You can leave the receiver off. [See download options](docs/guide.md#download-on-your-phone).
 
-### 2. Install the desktop extension
+### 2. Install the desktop extension (optional)
 
 1. Download [PhoneThis-extension.zip](https://github.com/MehdiCherkane/phonethis/releases/latest/download/PhoneThis-extension.zip) on your computer. Extract it into a folder you’ll keep.
 2. Enter `chrome://extensions` in Chrome or `brave://extensions` in Brave.
 3. Turn on **Developer mode**, click **Load unpacked**, and select the extracted folder containing `manifest.json`.
 4. Open **PhoneThis** from the extensions menu to see a QR code. Keep it private.
 
-### 3. Pair once
+### 3. Pair your computer (optional)
 
 In the Android app, tap **Settings → Scan QR code**. Allow camera access and scan the code on your computer within two minutes. Turn on **Ready to receive**.
 

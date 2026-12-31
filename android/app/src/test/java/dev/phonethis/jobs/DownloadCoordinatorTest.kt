@@ -80,6 +80,70 @@ class DownloadCoordinatorTest {
     private fun req(url: String, format: OutputFormat = OutputFormat.MP4, quality: VideoQuality = VideoQuality.BEST) =
         DownloadRequest(url, format, quality)
 
+    @Test fun phoneQueueSurvivesColdStartPauseAndIdleServiceRestart() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine()
+        val saver = FakeSaver()
+        val request = pastedLink(" https://x.test/video ", OutputFormat.MP3, VideoQuality.P720, false)!!
+        val job = store.enqueue(request, 1, fromPhone = true)!!
+        assertTrue(store.pause(job.id))
+        assertNull(store.enqueue(request, 1, fromPhone = true))
+        val first = DownloadCoordinator(store, engine, saver, root, this)
+        advanceUntilIdle()
+        assertTrue(engine.started.isEmpty())
+        first.shutdown()
+        assertTrue(store.requeue(job.id, 1))
+        val second = DownloadCoordinator(store, engine, saver, root, this)
+        advanceUntilIdle()
+        assertEquals(listOf(request), engine.requests)
+        assertEquals(listOf("out.mp3"), saver.saved)
+        assertTrue(store.jobs.value.single().fromPhone)
+        second.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun stoppingReceiverCancelsBrowserWorkButRunsPendingPhoneDownload() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine().apply { gates["https://x.test/1"] = CompletableDeferred() }
+        val coordinator = DownloadCoordinator(store, engine, FakeSaver(), root, this)
+        coordinator.tryEnqueue(req("https://x.test/1"))
+        coordinator.tryEnqueue(req("https://x.test/2"))
+        store.enqueue(req("https://x.test/3"), 3, fromPhone = true)
+        advanceUntilIdle()
+        coordinator.stopReceiving()
+        advanceUntilIdle()
+        assertEquals(listOf(JobStatus.FAILED, JobStatus.FAILED, JobStatus.DONE), store.jobs.value.map { it.status })
+        assertEquals(listOf("https://x.test/1", "https://x.test/3"), engine.started)
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
+    @Test fun stoppingReceiverLeavesRunningPhoneDownloadAloneAndRetryWorks() = runTest {
+        val root = tempRoot()
+        val store = JobStore()
+        val engine = FakeEngine().apply { gate = CompletableDeferred() }
+        val coordinator = DownloadCoordinator(store, engine, FakeSaver(), root, this)
+        val phone = store.enqueue(req("https://x.test/phone"), 2, fromPhone = true)!!
+        coordinator.tryEnqueue(req("https://x.test/desktop"))
+        advanceUntilIdle()
+        coordinator.stopReceiving()
+        advanceUntilIdle()
+        assertEquals(listOf(JobStatus.RUNNING, JobStatus.FAILED), store.jobs.value.map { it.status })
+        engine.failure = IllegalStateException("offline")
+        engine.gate!!.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(store.jobs.value.first().canRetry)
+        engine.failure = null
+        assertTrue(store.requeue(phone.id, 2))
+        advanceUntilIdle()
+        assertEquals(JobStatus.DONE, store.jobs.value.first().status)
+        assertEquals(listOf(phone.request, phone.request), engine.requests)
+        coordinator.shutdown()
+        root.deleteRecursively()
+    }
+
     @Test fun processesJobsInOrderWithProgressAndCleanup() = runTest {
         val root = tempRoot()
         val store = JobStore()
