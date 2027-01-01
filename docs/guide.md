@@ -4,6 +4,16 @@
 
 ## Download on your phone
 
+### Share from YouTube
+
+1. On a video in YouTube, tap **Share** and choose **PhoneThis**. If you don't see it, tap **More** to open Android’s full list of apps.
+2. Check the link, then tap **Download MP4** for the best available video quality or **Download MP3** for audio only. Tap **Cancel** to leave the queue unchanged.
+3. Follow progress under **Videos** or **Audio** in PhoneThis.
+
+Other apps can share a single public link as text too. To limit video quality or download a full playlist, use the link field instead.
+
+### Paste a link
+
 1. Copy a public video or audio link. In PhoneThis, open **Videos** for MP4 or **Audio** for MP3.
 2. Tap **Paste** or enter the link in the field. For video, choose **Best**, **1080p** or **720p**. Leave **Full playlist** off to download a single item.
 3. Tap **Download MP4** or **Download MP3**. Follow progress on the same tab and tap the finished card to play it.

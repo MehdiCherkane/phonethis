@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,10 +53,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,6 +91,7 @@ import dev.phonethis.jobs.StartupTiming
 import dev.phonethis.net.PairedDevices
 import dev.phonethis.service.ReceiverService
 import dev.phonethis.service.ReceiverState
+import dev.phonethis.updates.AppUpdates
 import kotlinx.coroutines.launch
 
 private enum class AppTab(val label: String, val icon: Int, val subtitle: String) {
@@ -97,7 +101,7 @@ private enum class AppTab(val label: String, val icon: Int, val subtitle: String
 }
 
 @Composable
-fun HomeScreen(openUpdates: Boolean = false) {
+fun HomeScreen(incoming: Intent?, onHandled: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as PhoneThisApp
     val graph = app.graph
@@ -106,8 +110,46 @@ fun HomeScreen(openUpdates: Boolean = false) {
     val relayCode by graph.relayCode.collectAsStateWithLifecycle()
     val jobs by graph.jobStore.jobs.collectAsStateWithLifecycle()
     val lastStartup by graph.lastStartup.collectAsStateWithLifecycle()
-    var selectedIndex by rememberSaveable { mutableIntStateOf(if (openUpdates) AppTab.SETTINGS.ordinal else 0) }
+    var selectedIndex by rememberSaveable { mutableIntStateOf(AppTab.VIDEOS.ordinal) }
     val selectedTab = AppTab.entries[selectedIndex]
+
+    var sharedUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(incoming) {
+        if (incoming == null) return@LaunchedEffect
+        when (incoming.action) {
+            Intent.ACTION_SEND -> {
+                sharedUrl = incoming.sharedUrl()
+                if (sharedUrl == null) {
+                    Toast.makeText(context, "Share one public video or audio link.", Toast.LENGTH_LONG).show()
+                }
+            }
+            AppUpdates.OPEN_UPDATES -> {
+                sharedUrl = null
+                selectedIndex = AppTab.SETTINGS.ordinal
+            }
+        }
+        onHandled()
+    }
+
+    sharedUrl?.let { url ->
+        ShareDownloadSheet(
+            url = url,
+            onDismiss = { if (sharedUrl == url) sharedUrl = null },
+            onDownload = { request ->
+                if (sharedUrl == url && context.enqueueOnPhone(request)) {
+                    sharedUrl = null
+                    selectedIndex = when (request.format) {
+                        OutputFormat.MP4 -> AppTab.VIDEOS.ordinal
+                        OutputFormat.MP3 -> AppTab.AUDIO.ordinal
+                    }
+                    scope.launch { scroll.scrollTo(0) }
+                }
+            },
+        )
+    }
 
     val startReceiver = {
         ContextCompat.startForegroundService(
@@ -144,6 +186,7 @@ fun HomeScreen(openUpdates: Boolean = false) {
         when (selectedTab) {
             AppTab.VIDEOS, AppTab.AUDIO -> DownloadsSection(
                 tab = selectedTab,
+                scroll = scroll,
                 format = if (selectedTab == AppTab.VIDEOS) OutputFormat.MP4 else OutputFormat.MP3,
                 state = state,
                 jobs = jobs,
@@ -263,6 +306,7 @@ private fun PhoneThisNavigationBar(selectedIndex: Int, updateAvailable: Boolean,
 
 @Composable
 private fun DownloadsSection(
+    scroll: ScrollState,
     tab: AppTab,
     format: OutputFormat,
     state: ReceiverState,
@@ -290,7 +334,7 @@ private fun DownloadsSection(
         modifier = modifier
             .fillMaxSize()
             .imePadding()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = 16.dp)
             .padding(top = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),

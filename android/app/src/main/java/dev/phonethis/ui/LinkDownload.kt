@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import dev.phonethis.PhoneThisApp
 import dev.phonethis.jobs.DownloadCoordinator
+import dev.phonethis.jobs.DownloadRequest
 import dev.phonethis.jobs.JobStore
 import dev.phonethis.jobs.OutputFormat
 import dev.phonethis.jobs.VideoQuality
@@ -60,6 +61,10 @@ internal fun Context.queueOnPhone(add: (JobStore, Int) -> Boolean): Boolean {
     }
     Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
     return false
+}
+
+internal fun Context.enqueueOnPhone(request: DownloadRequest) = queueOnPhone { store, limit ->
+    store.enqueue(request, limit, fromPhone = true) != null
 }
 
 @Composable
@@ -150,10 +155,7 @@ internal fun LinkDownload(format: OutputFormat) {
                 shape = RoundedCornerShape(14.dp),
                 onClick = {
                     if (text.isEmpty()) return@Button
-                    val queued = context.queueOnPhone { store, limit ->
-                        store.enqueue(request, limit, fromPhone = true) != null
-                    }
-                    if (queued) reset()
+                    if (context.enqueueOnPhone(request)) reset()
                 },
             ) {
                 Text(if (video) "Download MP4" else "Download MP3")

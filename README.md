@@ -39,7 +39,7 @@ Install the Android app to download on your phone. The browser extension is opti
 
 1. On a phone running **Android 10 or newer** (64-bit ARM or x86), download [PhoneThis.apk](https://github.com/MehdiCherkane/phonethis/releases/latest/download/PhoneThis.apk).
 2. Open the APK from Downloads. If Android asks, allow installation from this source only if you trust it. Tap **Install**. You can turn the permission off again afterward.
-3. Open **Videos** for MP4 or **Audio** for MP3. Tap **Paste** or enter a link, then tap **Download MP4** or **Download MP3**. You can leave the receiver off. [See download options](docs/guide.md#download-on-your-phone).
+3. In YouTube, tap **Share → PhoneThis**, then choose **Download MP4** or **Download MP3**. You can also paste a link in PhoneThis under **Videos** or **Audio**. You can leave the receiver off. [See download options](docs/guide.md#download-on-your-phone).
 
 ### 2. Install the desktop extension (optional)
 
