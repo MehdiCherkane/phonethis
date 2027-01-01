@@ -38,11 +38,11 @@ class RequestRouterTest {
     }
 
     @Test fun everyValidFormatQualityPairIsAccepted() {
-        for (q in listOf("best", "1080", "720")) {
+        for (q in VideoQuality.entries.map { it.wire }) {
             assertEquals(200, post("""{"url":"https://example.com/v","format":"mp4","quality":"$q"}""").status)
         }
         assertEquals(200, post("""{"url":"https://example.com/a","format":"mp3","quality":"best"}""").status)
-        assertEquals(4, accepted.size)
+        assertEquals(VideoQuality.entries.size + 1, accepted.size)
         assertEquals(OutputFormat.MP3, accepted.last().format)
         assertEquals(VideoQuality.BEST, accepted.last().quality)
     }

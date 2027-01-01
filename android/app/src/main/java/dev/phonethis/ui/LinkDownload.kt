@@ -6,6 +6,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -131,15 +132,7 @@ internal fun LinkDownload(format: OutputFormat) {
         }
         if (request != null) {
             if (video) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VideoQuality.entries.forEach { option ->
-                        FilterChip(
-                            selected = quality == option,
-                            onClick = { quality = option },
-                            label = { Text(if (option == VideoQuality.BEST) "Best" else "${option.wire}p") },
-                        )
-                    }
-                }
+                VideoQualityPicker(quality) { quality = it }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -160,6 +153,19 @@ internal fun LinkDownload(format: OutputFormat) {
             ) {
                 Text(if (video) "Download MP4" else "Download MP3")
             }
+        }
+    }
+}
+
+@Composable
+internal fun VideoQualityPicker(quality: VideoQuality, onSelect: (VideoQuality) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        VideoQuality.entries.forEach { option ->
+            FilterChip(
+                selected = quality == option,
+                onClick = { onSelect(option) },
+                label = { Text(option.label) },
+            )
         }
     }
 }

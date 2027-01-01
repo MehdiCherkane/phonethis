@@ -88,6 +88,7 @@ import dev.phonethis.jobs.JobStatus
 import dev.phonethis.jobs.OutputFormat
 import dev.phonethis.jobs.SaverRules
 import dev.phonethis.jobs.StartupTiming
+import dev.phonethis.jobs.VideoQuality
 import dev.phonethis.net.PairedDevices
 import dev.phonethis.service.ReceiverService
 import dev.phonethis.service.ReceiverState
@@ -114,6 +115,7 @@ fun HomeScreen(incoming: Intent?, onHandled: () -> Unit) {
     val selectedTab = AppTab.entries[selectedIndex]
 
     var sharedUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var shareQuality by rememberSaveable { mutableStateOf(VideoQuality.BEST) }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
 
@@ -121,6 +123,7 @@ fun HomeScreen(incoming: Intent?, onHandled: () -> Unit) {
         if (incoming == null) return@LaunchedEffect
         when (incoming.action) {
             Intent.ACTION_SEND -> {
+                shareQuality = VideoQuality.BEST
                 sharedUrl = incoming.sharedUrl()
                 if (sharedUrl == null) {
                     Toast.makeText(context, "Share one public video or audio link.", Toast.LENGTH_LONG).show()
@@ -137,6 +140,8 @@ fun HomeScreen(incoming: Intent?, onHandled: () -> Unit) {
     sharedUrl?.let { url ->
         ShareDownloadSheet(
             url = url,
+            quality = shareQuality,
+            onQualityChange = { shareQuality = it },
             onDismiss = { if (sharedUrl == url) sharedUrl = null },
             onDownload = { request ->
                 if (sharedUrl == url && context.enqueueOnPhone(request)) {

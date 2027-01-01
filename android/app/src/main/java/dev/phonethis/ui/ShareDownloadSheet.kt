@@ -44,6 +44,8 @@ internal fun Intent.sharedUrl(): String? {
 @Composable
 internal fun ShareDownloadSheet(
     url: String,
+    quality: VideoQuality,
+    onQualityChange: (VideoQuality) -> Unit,
     onDismiss: () -> Unit,
     onDownload: (DownloadRequest) -> Unit,
 ) {
@@ -66,10 +68,14 @@ internal fun ShareDownloadSheet(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
+            Column {
+                Text("Video quality", style = MaterialTheme.typography.labelLarge)
+                VideoQualityPicker(quality, onQualityChange)
+            }
             val button = Modifier.fillMaxWidth().heightIn(min = 56.dp)
             val shape = RoundedCornerShape(16.dp)
             Button(
-                onClick = { onDownload(DownloadRequest(url, OutputFormat.MP4, VideoQuality.BEST)) },
+                onClick = { onDownload(DownloadRequest(url, OutputFormat.MP4, quality)) },
                 modifier = button,
                 shape = shape,
             ) {

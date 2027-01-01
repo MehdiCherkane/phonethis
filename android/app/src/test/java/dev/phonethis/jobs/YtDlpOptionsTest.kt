@@ -37,17 +37,29 @@ class YtDlpOptionsTest {
             listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0"), args)
     }
 
-    @Test fun mp4BestPrefersMp4StreamsAndMergesIntoMp4() {
+    @Test fun bestPrioritizesResolutionAndOutputsMp4() {
         val args = YtDlpOptions.build(DownloadRequest("https://x.test/v", OutputFormat.MP4, VideoQuality.BEST), workDir)
-        assertEquals(common() + listOf("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4"), args)
+        assertEquals(common() + listOf(
+            "-f", "bv*+ba/b", "--format-sort-force", "-S", "res,ext:mp4:m4a",
+            "--merge-output-format", "mp4", "--remux-video", "mp4",
+        ), args)
     }
 
-    @Test fun mp4CapsHeightFor1080And720() {
-        val args1080 = YtDlpOptions.build(DownloadRequest("https://x.test/v", OutputFormat.MP4, VideoQuality.P1080), workDir)
-        assertTrue(args1080.contains("bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[height<=1080]/best"))
-        val args720 = YtDlpOptions.build(DownloadRequest("https://x.test/v", OutputFormat.MP4, VideoQuality.P720), workDir)
-        assertTrue(args720.contains("bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best"))
-        assertFalse(args720.contains("1080"))
+    @Test fun everyResolutionCapsSeparateAndCombinedStreamsIncludingPortrait() {
+        val limits = listOf("2160", "1440", "1080", "720", "480", "360", "240", "144")
+        assertEquals(listOf("best") + limits, VideoQuality.entries.map { it.wire })
+        for (quality in VideoQuality.entries.drop(1)) {
+            val request = DownloadRequest("https://x.test/v", OutputFormat.MP4, quality)
+            val limit = quality.wire
+            val args = YtDlpOptions.build(request, workDir)
+            val selector = args[args.indexOf("-f") + 1]
+            for (stream in listOf("bv*", "b")) {
+                assertTrue(selector.contains("$stream[height<=$limit][width>$limit]"))
+                assertTrue(selector.contains("$stream[width<=$limit]"))
+            }
+            assertFalse(selector.endsWith("/best") || selector.endsWith("/b"))
+            assertTrue(request.label.contains("${limit}p"))
+        }
     }
 
     @Test fun resolvePlaylistArgsUseFlatJsonEncodedTitleAndEntries() {

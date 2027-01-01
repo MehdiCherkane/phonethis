@@ -3,8 +3,6 @@ package dev.phonethis.jobs
 import java.io.File
 
 object YtDlpOptions {
-    private const val MP4_BEST = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
-
     fun build(request: DownloadRequest, workDir: File, jsFreeYoutube: Boolean = true): List<String> {
         val common = listOf(
             "--no-playlist", "--no-mtime", "--newline",
@@ -14,14 +12,15 @@ object YtDlpOptions {
             "--write-thumbnail", "--convert-thumbnails", "jpg", "--embed-thumbnail",
             "-o", File(workDir, "%(title).120B [%(id)s].%(ext)s").path,
         )
-        return common + when {
-            request.format == OutputFormat.MP3 ->
-                listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0")
-            request.quality == VideoQuality.BEST ->
-                listOf("-f", MP4_BEST, "--merge-output-format", "mp4")
-            else ->
-                listOf("-f", mp4Capped(request.quality.wire), "--merge-output-format", "mp4")
+        if (request.format == OutputFormat.MP3) {
+            return common + listOf("-f", "bestaudio/best", "-x", "--audio-format", "mp3", "--audio-quality", "0")
         }
+        // Prefer resolution over container so a 4K WebM stream can beat a 1080p MP4.
+        return common + listOf(
+            "-f", videoSelector(request.quality),
+            "--format-sort-force", "-S", "res,ext:mp4:m4a",
+            "--merge-output-format", "mp4", "--remux-video", "mp4",
+        )
     }
 
     fun resolvePlaylistArgs(): List<String> = listOf(
@@ -30,6 +29,13 @@ object YtDlpOptions {
         "--print", "${PlaylistListingParser.ENTRY_PREFIX}%(url)j|%(webpage_url)j|%(title)j",
     )
 
-    private fun mp4Capped(h: String): String =
-        "bestvideo[height<=$h][ext=mp4]+bestaudio[ext=m4a]/best[height<=$h][ext=mp4]/best[height<=$h]/best"
+    private fun videoSelector(quality: VideoQuality): String {
+        if (quality == VideoQuality.BEST) return "bv*+ba/b"
+        val limit = quality.wire
+        // Cap the shorter side. Try wide landscape streams first, then portrait or
+        // smaller frames. Only use the height alone when width metadata is missing.
+        fun capped(stream: String) =
+            "$stream[height<=$limit][width>$limit]/$stream[width<=$limit]/$stream[width=?0][height<=?$limit]"
+        return "(${capped("bv*")})+ba/${capped("b")}"
+    }
 }

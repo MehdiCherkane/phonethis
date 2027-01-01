@@ -2,10 +2,16 @@ package dev.phonethis.jobs
 
 enum class OutputFormat { MP3, MP4 }
 
-enum class VideoQuality(val wire: String) {
-    BEST("best"),
+enum class VideoQuality(val wire: String, val label: String = "${wire}p") {
+    BEST("best", "Best"),
+    P2160("2160", "4K · 2160p"),
+    P1440("1440", "2K · 1440p"),
     P1080("1080"),
     P720("720"),
+    P480("480"),
+    P360("360"),
+    P240("240"),
+    P144("144"),
 }
 
 data class DownloadRequest(
@@ -15,12 +21,7 @@ data class DownloadRequest(
     val playlist: Boolean = false,
 ) {
     val label: String
-        get() = when {
-            format == OutputFormat.MP3 -> "Audio (MP3)"
-            quality == VideoQuality.BEST -> "Video (Best)"
-            quality == VideoQuality.P1080 -> "Video (1080p)"
-            else -> "Video (720p)"
-        }
+        get() = if (format == OutputFormat.MP3) "Audio (MP3)" else "Video (${quality.label})"
 }
 
 enum class JobStatus { QUEUED, RUNNING, PAUSED, DONE, FAILED }

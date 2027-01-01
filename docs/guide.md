@@ -4,18 +4,20 @@
 
 ## Download on your phone
 
+For shared and pasted links, **Best** selects the highest available quality. You can also choose **4K (2160p)**, **2K (1440p)**, **1080p**, **720p**, **480p**, **360p**, **240p** or **144p**. PhoneThis uses the highest available resolution up to your choice, measured on the shorter side for vertical videos. The source determines which resolutions are available. MP3 downloads ignore the video setting.
+
 ### Share from YouTube
 
 1. On a video in YouTube, tap **Share** and choose **PhoneThis**. If you don't see it, tap **More** to open Android’s full list of apps.
-2. Check the link, then tap **Download MP4** for the best available video quality or **Download MP3** for audio only. Tap **Cancel** to leave the queue unchanged.
+2. Choose a video quality and tap **Download MP4**. For audio only, tap **Download MP3** directly. Tap **Cancel** to leave the queue unchanged.
 3. Follow progress under **Videos** or **Audio** in PhoneThis.
 
-Other apps can share a single public link as text too. To limit video quality or download a full playlist, use the link field instead.
+Other apps can share a single public link as text too. To download a full playlist, use the link field instead.
 
 ### Paste a link
 
 1. Copy a public video or audio link. In PhoneThis, open **Videos** for MP4 or **Audio** for MP3.
-2. Tap **Paste** or enter the link in the field. For video, choose **Best**, **1080p** or **720p**. Leave **Full playlist** off to download a single item.
+2. Tap **Paste** or enter the link in the field. For video, choose a quality. Leave **Full playlist** off to download a single item.
 3. Tap **Download MP4** or **Download MP3**. Follow progress on the same tab and tap the finished card to play it.
 
 Phone downloads work with **Ready to receive** off. They use your phone’s internet connection and can use mobile data. The link goes straight to the downloader on your phone. No computer, relay or pairing is needed. Only download media you have permission to save.
