@@ -6,6 +6,7 @@ import { SENDER_CHECK, SENDER_VERSION } from "./lib/sender.js";
 import { registerUpdates } from "./lib/updates.js";
 
 const PARENT_ID = "phonethis";
+const PLAYLIST_ID = "phonethis-playlist";
 const STORAGE_KEY = "pairing";
 const CONTEXTS = ["page", "link", "video", "audio"];
 
@@ -14,9 +15,17 @@ void chrome.storage.local.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 async function createMenus() {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: PARENT_ID, title: "Send to phone", contexts: CONTEXTS });
-  for (const [id, job] of Object.entries(MENU_JOBS)) {
-    chrome.contextMenus.create({ id, parentId: PARENT_ID, title: job.label, contexts: CONTEXTS });
+  function addChoices(parentId, playlist) {
+    for (const [id, job] of Object.entries(MENU_JOBS)) {
+      if (Boolean(job.playlist) === playlist) {
+        chrome.contextMenus.create({ id, parentId, title: job.label, contexts: CONTEXTS });
+      }
+    }
   }
+  addChoices(PARENT_ID, false);
+  chrome.contextMenus.create({ id: "phonethis-divider", parentId: PARENT_ID, type: "separator", contexts: CONTEXTS });
+  chrome.contextMenus.create({ id: PLAYLIST_ID, parentId: PARENT_ID, title: "Full playlist", contexts: CONTEXTS });
+  addChoices(PLAYLIST_ID, true);
 }
 
 async function notify(message) {
@@ -44,7 +53,8 @@ async function handleClick(info, tab) {
     return;
   }
   const result = await sendJob(pairing, { url, format: job.format, quality: job.quality, playlist: job.playlist });
-  await notify(resultMessage(result, job.label, pairing.relay));
+  const label = job.playlist ? `Full playlist · ${job.label}` : job.label;
+  await notify(resultMessage(result, label, pairing.relay));
 }
 
 registerUpdates();

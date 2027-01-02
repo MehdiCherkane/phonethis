@@ -78,7 +78,7 @@ function parseJob({ url, format, quality, playlist = false }) {
       /[\s\p{Cc}\\]/u.test(url) || !URL.canParse(url)) return null;
   if (typeof playlist !== "boolean") return null;
   const valid = (format === "mp3" && quality === "best") ||
-    (format === "mp4" && ["best", "1080", "720"].includes(quality));
+    (format === "mp4" && ["best", "2160", "1440", "1080", "720", "480", "360", "240", "144"].includes(quality));
   return valid ? { url, format, quality, playlist } : null;
 }
 

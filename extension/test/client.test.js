@@ -10,47 +10,28 @@ const pairing = {
 const job = { url: "https://www.youtube.com/watch?v=abc", format: "mp4", quality: "1080" };
 const jsonResponse = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-test("menu ids map to the four single jobs then four full-playlist jobs", () => {
-  assert.deepEqual(Object.keys(MENU_JOBS), [
-    "phonethis-mp3",
-    "phonethis-mp4-best",
-    "phonethis-mp4-1080",
-    "phonethis-mp4-720",
-    "phonethis-mp3-playlist",
-    "phonethis-mp4-best-playlist",
-    "phonethis-mp4-1080-playlist",
-    "phonethis-mp4-720-playlist",
-  ]);
-  assert.deepEqual(jobFromMenuId("phonethis-mp3"), { format: "mp3", quality: "best", label: "Audio (MP3)" });
-  assert.deepEqual(jobFromMenuId("phonethis-mp4-best"), { format: "mp4", quality: "best", label: "Video (Best)" });
-  assert.deepEqual(jobFromMenuId("phonethis-mp4-1080"), { format: "mp4", quality: "1080", label: "Video (1080p)" });
-  assert.deepEqual(jobFromMenuId("phonethis-mp4-720"), { format: "mp4", quality: "720", label: "Video (720p)" });
-  assert.deepEqual(jobFromMenuId("phonethis-mp3-playlist"), {
-    format: "mp3",
-    quality: "best",
-    playlist: true,
-    label: "Full playlist · Audio (MP3)",
-  });
-  assert.deepEqual(jobFromMenuId("phonethis-mp4-best-playlist"), {
-    format: "mp4",
-    quality: "best",
-    playlist: true,
-    label: "Full playlist · Video (Best)",
-  });
-  assert.deepEqual(jobFromMenuId("phonethis-mp4-1080-playlist"), {
-    format: "mp4",
-    quality: "1080",
-    playlist: true,
-    label: "Full playlist · Video (1080p)",
-  });
-  assert.deepEqual(jobFromMenuId("phonethis-mp4-720-playlist"), {
-    format: "mp4",
-    quality: "720",
-    playlist: true,
-    label: "Full playlist · Video (720p)",
-  });
-  assert.equal(jobFromMenuId("phonethis"), null);
-  assert.equal(jobFromMenuId("nope"), null);
+test("single and playlist choices have matching labels, wire values and stable IDs", () => {
+  const choices = [
+    ["best", "Best"], ["2160", "4K · 2160p"], ["1440", "2K · 1440p"],
+    ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"],
+    ["240", "240p"], ["144", "144p"],
+  ];
+  const ids = ["phonethis-mp3", ...choices.map(([quality]) => `phonethis-mp4-${quality}`)];
+  assert.deepEqual(Object.keys(MENU_JOBS), [...ids, ...ids.map(id => id + "-playlist")]);
+  for (const suffix of ["", "-playlist"]) {
+    const flags = suffix ? { playlist: true } : {};
+    assert.deepEqual(jobFromMenuId("phonethis-mp3" + suffix), {
+      format: "mp3", quality: "best", label: "Audio (MP3)", ...flags,
+    });
+    for (const [quality, label] of choices) {
+      assert.deepEqual(jobFromMenuId(`phonethis-mp4-${quality}${suffix}`), {
+        format: "mp4", quality, label: `Video (${label})`, ...flags,
+      });
+    }
+  }
+  for (const id of ["phonethis", "phonethis-playlist", "phonethis-divider", "toString", "nope"]) {
+    assert.equal(jobFromMenuId(id), null);
+  }
 });
 
 test("sendJob posts only url, format, quality with token and an abort signal", async () => {

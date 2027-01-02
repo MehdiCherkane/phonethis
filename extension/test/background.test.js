@@ -21,7 +21,7 @@ test("options detect a stale sender and a reloaded sender accepts the saved QR p
   };
   let opened = 0;
   let notify;
-  const notification = new Promise(resolve => { notify = resolve; });
+  const menus = new Map();
   const chrome = globalThis.chrome = {
     runtime: {
       id: "extension-id",
@@ -39,7 +39,15 @@ test("options detect a stale sender and a reloaded sender accepts the saved QR p
     },
     action: { onClicked: event(), async setBadgeText() {} },
     alarms: { onAlarm: event(), async get() { return {}; } },
-    contextMenus: { onClicked: event(), async removeAll() {}, create() {} },
+    contextMenus: {
+      onClicked: event(),
+      async removeAll() { menus.clear(); },
+      create(item) {
+        assert.ok(!menus.has(item.id));
+        if (item.parentId) assert.ok(menus.has(item.parentId));
+        menus.set(item.id, item);
+      },
+    },
     notifications: { onClicked: event(), create: ({ message }) => notify(message) },
     storage: { local: {
       async setAccessLevel() {},
@@ -48,7 +56,7 @@ test("options detect a stale sender and a reloaded sender accepts the saved QR p
     } },
   };
   assert.equal(await senderReady(), false);
-  chrome.runtime.onMessage.addListener((_msg, _sender, respond) => respond({ version: 1 }));
+  chrome.runtime.onMessage.addListener((_msg, _sender, respond) => respond({ version: 3 }));
   assert.equal(await senderReady(), false);
 
   await import("../src/background.js");
@@ -61,11 +69,33 @@ test("options detect a stale sender and a reloaded sender accepts the saved QR p
     posted = { url, options };
     return Response.json({ ok: true });
   };
-  chrome.contextMenus.onClicked.dispatch({ menuItemId: "phonethis-mp3", linkUrl: "https://example.com/video" }, {});
-  assert.equal(await notification, "Queued for phone: Audio (MP3)");
-  assert.equal(posted.url, "https://phonethis-relay.mehdicherkane538.workers.dev/api/send");
-  assert.equal(posted.options.headers["X-Auth-Token"], stored.pairing.token);
-  assert.ok(JSON.parse(posted.options.body).ciphertext);
-  assert.ok(!posted.options.body.includes("https://example.com"));
+  const choices = parent => [...menus.values()].filter(m => m.parentId === parent && !m.type && m.id !== "phonethis-playlist");
+  const singles = choices("phonethis");
+  const playlists = choices("phonethis-playlist");
+  assert.equal(singles.length, 10);
+  assert.equal(menus.get("phonethis-playlist").title, "Full playlist");
+  assert.equal(menus.get("phonethis-playlist").parentId, "phonethis");
+  assert.deepEqual(playlists.map(m => m.title), singles.map(m => m.title));
+
+  const key = await crypto.subtle.importKey("raw", Buffer.from(stored.pairing.key, "base64url"), "AES-GCM", false, ["decrypt"]);
+  const linkUrl = "https://example.com/video?list=PL1";
+  for (const item of [...singles, ...playlists]) {
+    const notification = new Promise(resolve => { notify = resolve; });
+    chrome.contextMenus.onClicked.dispatch({ menuItemId: item.id, linkUrl }, {});
+    const playlist = item.parentId === "phonethis-playlist";
+    assert.equal(await notification, `Queued for phone: ${playlist ? "Full playlist · " : ""}${item.title}`);
+    assert.equal(posted.url, "https://phonethis-relay.mehdicherkane538.workers.dev/api/send");
+    assert.equal(posted.options.headers["X-Auth-Token"], stored.pairing.token);
+    assert.ok(!posted.options.body.includes("https://example.com"));
+    const envelope = JSON.parse(posted.options.body);
+    const plaintext = await crypto.subtle.decrypt({
+      name: "AES-GCM", iv: Buffer.from(envelope.iv, "base64url"),
+      additionalData: Buffer.from(`pt2:${id}:${envelope.id}`),
+    }, key, Buffer.from(envelope.ciphertext, "base64url"));
+    const [, format, quality = "best"] = item.id.replace(/-playlist$/, "").split("-");
+    assert.deepEqual(JSON.parse(Buffer.from(plaintext)), {
+      url: linkUrl, format, quality, ...(playlist ? { playlist: true } : {}),
+    });
+  }
   assert.equal(opened, 1);
 });

@@ -2,19 +2,23 @@ import { relayOrigin, sendEncrypted } from "./secure.js";
 import { lanRequest } from "./lan.js";
 import { isDownloadUrl } from "./target.js";
 
-export const MENU_JOBS = Object.freeze({
+const singleJobs = {
   "phonethis-mp3": { format: "mp3", quality: "best", label: "Audio (MP3)" },
-  "phonethis-mp4-best": { format: "mp4", quality: "best", label: "Video (Best)" },
-  "phonethis-mp4-1080": { format: "mp4", quality: "1080", label: "Video (1080p)" },
-  "phonethis-mp4-720": { format: "mp4", quality: "720", label: "Video (720p)" },
-  "phonethis-mp3-playlist": { format: "mp3", quality: "best", playlist: true, label: "Full playlist · Audio (MP3)" },
-  "phonethis-mp4-best-playlist": { format: "mp4", quality: "best", playlist: true, label: "Full playlist · Video (Best)" },
-  "phonethis-mp4-1080-playlist": { format: "mp4", quality: "1080", playlist: true, label: "Full playlist · Video (1080p)" },
-  "phonethis-mp4-720-playlist": { format: "mp4", quality: "720", playlist: true, label: "Full playlist · Video (720p)" },
+};
+for (const quality of ["best", "2160", "1440", "1080", "720", "480", "360", "240", "144"]) {
+  const label = { best: "Best", 2160: "4K · 2160p", 1440: "2K · 1440p" }[quality] ?? `${quality}p`;
+  singleJobs[`phonethis-mp4-${quality}`] = { format: "mp4", quality, label: `Video (${label})` };
+}
+
+export const MENU_JOBS = Object.freeze({
+  ...singleJobs,
+  ...Object.fromEntries(Object.entries(singleJobs).map(([id, job]) => [
+    `${id}-playlist`, { ...job, playlist: true },
+  ])),
 });
 
 export function jobFromMenuId(menuItemId) {
-  return MENU_JOBS[menuItemId] ?? null;
+  return Object.hasOwn(MENU_JOBS, menuItemId) ? MENU_JOBS[menuItemId] : null;
 }
 
 async function request(pairing, path, { method, body, fetchImpl = fetch, timeoutMs = pairing.relay ? 15000 : 5000 }) {

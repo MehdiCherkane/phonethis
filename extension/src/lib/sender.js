@@ -1,6 +1,6 @@
 // An unpacked options page can read new files while the registered worker still runs old code.
 export const SENDER_CHECK = "phonethis:sender";
-export const SENDER_VERSION = 3;
+export const SENDER_VERSION = 4;
 
 export async function senderReady() {
   try {

@@ -109,9 +109,10 @@ test("the personal relay code still supports polling and wakeups", async t => {
   t.after(() => ws.terminate());
   assert.equal(await message(ws), "ready");
   const wake = message(ws);
-  await call("enqueue", personal, { url: "https://example.org/", format: "mp4", quality: "best" });
+  const request = { url: "https://example.org/", format: "mp4", quality: "2160", playlist: true };
+  await call("enqueue", personal, request);
   assert.equal(await wake, "pending");
   const { job } = await call("poll", personal);
-  assert.equal(job.request.format, "mp4");
+  assert.deepEqual(job.request, request);
   assert.equal((await call("poll", personal, { ack: job.id })).job, null);
 });

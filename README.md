@@ -75,7 +75,7 @@ The screenshots use sample downloads and a demo computer. The top image shows th
 
 ## How it works
 
-- **Pick a format.** Save MP4 at the best available quality or cap it at 1080p or 720p. Choose MP3 for audio. The same choices work for supported playlists.
+- **Pick a format.** Choose MP3, the best available video, or a resolution from 144p to 4K. Open **Full playlist** for the same choices across a playlist.
 - **Control downloads.** Pause, resume, or retry on Android. For playlists, **Retry remaining** skips items already saved.
 - **Keep the files.** Videos go to `Movies/PhoneThis` and audio to `Music/PhoneThis`.
 - **Choose a connection.** With QR pairing, the computer encrypts the request before it reaches the relay. Local Wi-Fi sends it directly to your phone. The phone fetches the media from the source, which can use mobile data.

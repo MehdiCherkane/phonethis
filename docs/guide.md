@@ -39,9 +39,11 @@ Older local pairing codes need a one-time replacement. For the original personal
 
 ## Send and manage downloads
 
-Right-click a link or the current page and open **Send to phone**. Choose **Video (Best)**, **Video (1080p)**, **Video (720p)** or **Audio (MP3)**. Resolution options are upper limits. The phone can only download formats the source provides.
+Right-click a link or the current page and open **Send to phone**. For one item, choose **Audio (MP3)** or a video quality directly. For the entire playlist, open **Full playlist** and choose from the same options.
 
-For a playlist, choose a **Full playlist** option. Items are processed in order. Tap a finished card to play it, or open `Movies/PhoneThis` or `Music/PhoneThis` in your file manager. Downloaded media stays in shared storage after the app closes.
+Both menus offer **Best**, **4K (2160p)**, **2K (1440p)**, **1080p**, **720p**, **480p**, **360p**, **240p** and **144p**. Use Android v0.3.4 or later for the expanded choices. Each video downloads at up to the selected resolution, depending on the source.
+
+Playlist items are processed in order. Tap a finished card to play it, or open `Movies/PhoneThis` or `Music/PhoneThis` in your file manager. Downloaded media stays in shared storage after the app closes.
 
 | Control | Result |
 | --- | --- |
